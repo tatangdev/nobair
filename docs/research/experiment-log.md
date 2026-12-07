@@ -125,3 +125,32 @@ See `phase1b-analysis.md`.
 - `02/EB`/`02/E8` reviewed: semantics and replies undocumented, not proposed.
 - The Phase 1 report and conclusion were corrected (now "inconclusive at L2").
 - 137 offline tests. **No hardware touched.**
+
+## Final session preparation (2026-12-07, offline)
+
+- Initial commit `9f2a558`; branch `research/dji-g2-final-usb`. The kickoff prompt moved to `docs/prompts/`.
+- DJI's official release notes (2026-10-20 edition, SHA-256 `5fae569c…94bcf`) confirm v01.13 ↔ DJI Fly 1.21.4 and v01.11 O4 support.
+- `register` gained:
+  - `--version-variant dji-fly-1.21.4` (B5a, frame `551d04df…312e32312e34f7b2`);
+  - `--back-to-back` (B5b, timing only);
+  - `--camcap` (B5c, pending approval).
+- New `rndis` subcommand (R1a/R1b), userspace RNDIS, dry run by default.
+- 169 offline tests pass (venv, including the optional trace scan); system Python passes with 1 skip.
+- **No hardware touched.**
+| 2026-12-07 | **Goggles menu inspection** (OBS-LOCAL, user, visual only, no settings changed) | User checked Settings › About, Transmission › Pilot and the shortcut menu on G2 fw 01.13 | **No "OTG Wired Connection" or "Share Liveview" (or similar live-view sharing) option found.** Effect: H-R is weakened. The G3 RNDIS/UDP 9003 video path required "Share Liveview to Mobile Device via Wi-Fi" (Evols), which G2 apparently lacks. R1 would now only test whether a 9003 service exists at all (G3 answered the handshake even with sharing off, sending type-1 state only) | context |
+| 2026-12-07 (UTC in `18-B5a-time.txt`) | **B5a executed** (OBS-LOCAL, user-approved, single run). User confirmed "bench ready": props off, O4 Pro powered with fan, live view in goggles, main screen, Anker hub + Vention, DJI Assistant closed. Preflight clean (no DJI/Chrome processes, one `2ca3:0020` addr 4, MI04 match, no exclusive owner) | `register --execute --passive-extra --continue-after-version-reject --version-variant dji-fly-1.21.4 --libusb /opt/homebrew/lib/libusb-1.0.dylib --bus 1 --address 4 --listen 15 --raw-out captures/20261207-110611/b5a-rx.bin` (exit 0) | Completed, 17.2 s, 53 writes. Identity exchange OK. Register → `18 00 00 00` (accepted). **Version `1d…"1.21.4"` (frame `551d04df…f7b2`, sent 0.50 s after register): NO reply of any kind for the rest of the session (~16 s).** Previous runs with `"1.15."` / `"1.21.1"` got `e3` within ms. `00/88 19 00` app heartbeats from `28/1` started at 2.6 s (15, all answered); `00/81`/`00/82` continued. MI04: 3,447 B, 87 CRC-valid DUML frames, 0 non-DUML bytes. The single Annex-B match is a **false positive** (zero padding at the end of a `00/81` frame followed by its CRC byte `01`). MI03/05/06/07: 0 bytes. No video. Post-check: device enumerated, 0 interface clients | **Anomaly, not reproduced:** the version request got no reply (earlier strings got `e3`). B5c minutes later, with the identical frame, got `e3` again, so the silence is **not** evidence that `"1.21.4"` passed validation (see B5c). **Not video evidence.** B5b's condition ("if B5a returns e3") **not met**, so B5b not run |
+| 2026-12-07 (UTC in `20-B5c-time.txt`) | **B5c executed** (OBS-LOCAL, user-approved "1", single run). Same bench as B5a (live view on, O4 Pro cooled). Preflight clean | `register --execute --camcap --passive-extra --continue-after-version-reject --version-variant dji-fly-1.21.4 --libusb /opt/homebrew/lib/libusb-1.0.dylib --bus 1 --address 4 --listen 15 --raw-out captures/20261207-110611/b5c-rx.bin` (exit 0) | Completed, 16.9 s, 49 writes. Register → `18 00 00 00`. **Version `"1.21.4"` → `e3`** (same frame that got no reply in B5a). **`00/99 camcap_common` `10/1`→`8/1` (frame `552d04f2…ba3d`): no reply within 1 s, and none later in the session; per plan no further `00/99` sent (1 of max 3).** No frame from any `8/x` module appeared on MI04. App heartbeats (14) answered. MI04 3,201 B, 83 CRC-valid DUML frames, 0 non-DUML bytes, 0 video markers. MI03/05/06/07: 0 bytes. Post-check: device enumerated, 0 interface clients | **Negative.** `"1.21.4"` is rejected with `e3` like the older strings (B5a's silence was a one-off). `8/1` is not reachable or does not answer `10/1` over PC USB. No video |
+
+## Status after the final DUML session (2026-12-07)
+
+- **Evidence level remains L2.** Across H1 → B5c (10 active runs), the control path reaches an accepted registration and goggles-initiated app heartbeats. It never reaches an accepted version step or any video data on any of the five vendor interfaces.
+- Version strings `"1.15."`, `"1.21.1"` and `"1.21.4"` all get `e3` (one unexplained no-reply in B5a).
+- The O4-era `00/99` subscription target `8/1` never answers from `10/1`.
+- No materially new evidence supports another specific DUML experiment. Per the agreed stop rule, **direct G2 USB research is to be parked** (pending user confirmation). R1 (RNDIS) remains implemented but low priority (no sharing setting on G2).
+| 2026-12-07 | Goggles UI during B5a/B5c (user report) | Visual observation | **No visible change** on the goggles screen during B5a or B5c (no pop-up, icon, freeze or flicker) | context |
+
+## PARKED (2026-12-07)
+
+**Status 2026-12-07: direct Goggles 2 USB research is PARKED** (user decision after B5c). Evidence level L2: registration accepted and app heartbeats kept alive over PC-mode MI04; version step rejected (`e3`); no video on any interface. Tooling, tests, logs and local raw captures are preserved. Revisit only on a new public source for a PC-mode video path, a goggles firmware change, or a G2 live-view sharing service.
+
+Remaining prepared-but-unrun items: B5b (timing), R1a/R1b (RNDIS existence check), R1c (hypothesis only).

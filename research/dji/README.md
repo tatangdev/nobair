@@ -96,3 +96,34 @@ Implicit libusb/PyUSB behaviour is documented in `fpv_probe/mi04.py`: a GET_CONF
 ```
 
 Sends the H1 heartbeat, waits for one `00/81` probe matching the H1 observation, and answers it once ("APP" record, third-eye layout, ack 0). It then only observes whether `00/82` or anything new follows. The reply layout is unverified for G2 (`docs/research/logiclink-and-registration.md` §5).
+
+## B5 (version value / timing / camcap): approval-gated
+
+```sh
+.venv/bin/python -m fpv_probe register --version-variant dji-fly-1.21.4 --continue-after-version-reject --passive-extra             # B5a dry run
+.venv/bin/python -m fpv_probe register --version-variant dji-fly-1.21.4 --back-to-back --continue-after-version-reject --passive-extra  # B5b dry run
+.venv/bin/python -m fpv_probe register --version-variant dji-fly-1.21.4 --camcap --continue-after-version-reject --passive-extra     # B5c dry run (pending approval)
+```
+
+Add `--execute --libusb /opt/homebrew/lib/libusb-1.0.dylib --bus B --address A --listen 15 --raw-out ../../captures/<session>/<name>.bin` only for an approved run.
+
+## R1: userspace RNDIS (approval-gated)
+
+`fpv_probe/rndis.py` is a pure codec: RNDIS messages, Ethernet/ARP/IPv4/UDP, and the DJI UDP live-view session. `fpv_probe/rndis_usb.py` holds the link and the runners. They are written from Evols/dji-goggles-bridge PROTOCOL.md @ 72c5f1d (CC-BY-4.0, attribution in the module docstring) and the Microsoft RNDIS layouts. No Evols code is copied; the 38-byte handshake parameter block is reproduced as data.
+
+```sh
+.venv/bin/python -m fpv_probe rndis --stage a     # dry run: control messages, caps
+.venv/bin/python -m fpv_probe rndis --stage b     # dry run: + handshake bytes, ACK policy, stop rules
+# approved runs only:
+.venv/bin/python -m fpv_probe rndis --stage a --execute --libusb /opt/homebrew/lib/libusb-1.0.dylib --bus B --address A --listen 10
+.venv/bin/python -m fpv_probe rndis --stage b --execute --libusb /opt/homebrew/lib/libusb-1.0.dylib --bus B --address A --listen 15 --h264-out ../../captures/<session>/r1b.h264
+```
+
+What `--execute` does:
+- Claims MI00 + MI01 only and uses class requests `21/00` and `a1/01` on MI00.
+- Reads `0x82`/`0x81`, writes `0x01`, then sends HALT and releases.
+- Never resets, sets the configuration, sends SET_INTERFACE, detaches drivers or creates an OS network interface.
+- Answers only ARP for `192.168.60.1`.
+- Caps: R1a 10 s / 40 writes, R1b 25 s / 3600 writes, at most 3 handshakes.
+
+A handshake reply or type-1 state packets are **not** video success.

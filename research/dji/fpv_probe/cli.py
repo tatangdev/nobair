@@ -130,14 +130,29 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--listen", type=float, default=15.0, help="listen after registration, s (<=15)")
     g.add_argument("--passive-extra", action="store_true",
                    help="B3a: also claim MI03/MI05/MI06/MI07 and ONLY read their IN endpoints")
-    g.add_argument("--version-variant", choices=["g2-capture", "third-eye-g3"], default="g2-capture",
+    g.add_argument("--version-variant", choices=["g2-capture", "third-eye-g3", "dji-fly-1.21.4"], default="g2-capture",
                    help="B3b: version request payload (documented forms only)")
     g.add_argument("--app-source", choices=["10/1", "2/0"], default="10/1",
                    help="sender address for register/version only (B4: 2/0 = mobile app address)")
+    g.add_argument("--back-to-back", action="store_true",
+                   help="B5b: send the version request right after register (timing change only)")
+    g.add_argument("--camcap", action="store_true",
+                   help="B5c (PENDING APPROVAL): 00/99 camcap_common to 8/1, <=3x at 5 s")
     g.add_argument("--continue-after-version-reject", action="store_true",
                    help="B2: keep listening if the version request is not answered with 1d (no new frames sent)")
     g.add_argument("--raw-out", metavar="FILE")
     g.add_argument("--compact", action="store_true")
+
+    n = sub.add_parser("rndis", help="R1: userspace RNDIS link (a) / DJI UDP 9003 session (b). "
+                                     "Dry run by default; --execute needs explicit user approval")
+    n.add_argument("--stage", choices=["a", "b"], required=True)
+    n.add_argument("--execute", action="store_true", help="APPROVAL REQUIRED")
+    n.add_argument("--libusb", metavar="PATH")
+    n.add_argument("--bus", type=int)
+    n.add_argument("--address", type=int)
+    n.add_argument("--listen", type=float, default=10.0, help="a: census seconds (<=10); b: listen after reply (<=15)")
+    n.add_argument("--h264-out", metavar="FILE", help="b: write reassembled units (gitignored captures/ only)")
+    n.add_argument("--compact", action="store_true")
 
     sub.add_parser("capture", help=f"NOT ENABLED: {DISABLED_MESSAGE['capture']}")
     return p
@@ -151,6 +166,8 @@ def main(argv: Optional[Sequence[str]] = None, backend_factory=None, out=None, e
     if args.command in DISABLED_MESSAGE:
         print(f"fpv_probe: {DISABLED_MESSAGE[args.command]}", file=err)
         return EXIT_DISABLED
+    if args.command == "rndis":
+        return run_rndis(args, out, err, link_factory=backend_factory)
     if args.command in ("handshake", "identity-reply", "register"):
         return run_handshake(args, out, err, transport_factory=backend_factory)
 
@@ -222,6 +239,9 @@ def run_handshake(args, out, err, transport_factory=None, conflict_check=None, r
         kw = {}
         if getattr(args, "continue_after_version_reject", False):
             kw["continue_after_version_reject"] = True
+        for flag in ("back_to_back", "camcap"):
+            if getattr(args, flag, False):
+                kw[flag] = True
         if getattr(args, "app_source", None):
             kw["app_source"] = args.app_source
         if getattr(args, "version_variant", None):
@@ -287,3 +307,50 @@ def run_handshake(args, out, err, transport_factory=None, conflict_check=None, r
     doc["interpretation"] = ("Control exchange only. This is not evidence of video output.")
     _emit(doc, out, args.compact)
     return EXIT_OK if res.status.startswith("completed") else EXIT_STOPPED
+
+
+def run_rndis(args, out, err, link_factory=None, conflict_check=None) -> int:
+    from . import mi04, rndis_usb
+
+    doc = _envelope(f"rndis-{args.stage}", "pyusb" if args.execute else "none")
+    limit = 10.0 if args.stage == "a" else 15.0
+    if not 0 < args.listen <= limit:
+        doc.update(status="refused", error=f"--listen must be in (0, {limit:g}]")
+        _emit(doc, out, args.compact)
+        return EXIT_REFUSED
+    doc["plan"] = rndis_usb.describe(args.stage)
+    if not args.execute:
+        doc["status"] = "dry_run"
+        doc["note"] = "No USB access performed. Re-run with --execute only after explicit approval."
+        _emit(doc, out, args.compact)
+        return EXIT_OK
+    conflicts = (conflict_check or mi04.conflicting_processes)()
+    if conflicts:
+        doc.update(status="refused", error="conflicting processes", conflicts=conflicts)
+        _emit(doc, out, args.compact)
+        print("fpv_probe: quit DJI Assistant 2 first: " + "; ".join(conflicts), file=err)
+        return EXIT_REFUSED
+    sink = open(args.h264_out, "ab") if (args.stage == "b" and args.h264_out) else None
+    link = None
+    try:
+        try:
+            link = (link_factory or (lambda a: rndis_usb.open_link(a.libusb, a.bus, a.address)))(args)
+        except Exception as exc:
+            doc.update(status="error", error=f"open/claim failed: {exc}")
+            _emit(doc, out, args.compact)
+            print(f"fpv_probe: {exc}", file=err)
+            return EXIT_BACKEND
+        res = rndis_usb.run(link, args.stage, listen_s=args.listen, h264_sink=sink.write if sink else None)
+    finally:
+        if link is not None:
+            link.close()
+            doc["release_events"] = list(link.events)
+        if sink:
+            sink.close()
+    doc["usb_writes"] = res.writes.get("control", 0) + res.writes.get("bulk", 0)
+    doc["status"] = res.status
+    doc["result"] = res.to_json()
+    doc["interpretation"] = ("Network/session evidence only. Not video success unless reassembled units "
+                             "decode as moving video matching the live goggles view (L3).")
+    _emit(doc, out, args.compact)
+    return EXIT_OK if res.status == "completed" else EXIT_STOPPED

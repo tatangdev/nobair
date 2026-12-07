@@ -1,6 +1,10 @@
 # FPV Spectator (provisional)
 
-Offline, native Apple Silicon macOS spectator viewer for group FPV flying. **Current status: Phase 1 research only.** Can stock DJI Goggles 2 send live aircraft video directly to a Mac over USB? Nothing is proven locally yet. See:
+Offline, native Apple Silicon macOS spectator viewer for group FPV flying.
+
+> **Status 2026-12-07: direct Goggles 2 USB research is PARKED** (user decision after B5c). Evidence level L2: registration accepted and app heartbeats kept alive over PC-mode MI04; version step rejected (`e3`); no video on any interface. Tooling, tests, logs and local raw captures are preserved. Revisit only on a new public source for a PC-mode video path, a goggles firmware change, or a G2 live-view sharing service.
+
+**Phase 1 (direct USB research):** Can stock DJI Goggles 2 send live aircraft video directly to a Mac over USB? Not achieved (control path to L2 only). See:
 
 - `CLAUDE.md` — project rules and scope
 - `docs/research/dji-goggles-2.md` — research brief

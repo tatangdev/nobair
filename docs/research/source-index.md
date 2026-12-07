@@ -78,7 +78,8 @@ All sources agree on bytes `55 CC 4A 57` for G2/G3 video. They differ on the int
 | [DJI OSDK ErrorCode](https://developer.dji.com/onboard-api-reference/classDJI_1_1OSDK_1_1ErrorCode.html) | fetched 2026-12-07 | DJI docs | `DJI_CMD_RETURN_CODE`: `0xE3` INVALID_COMMAND_PARAMETER, `0xE4` UNSUPPORTED_COMMAND_IN_CUR_STATE |
 | [dji-sdk/Payload-SDK](https://github.com/dji-sdk/Payload-SDK) `psdk_lib/include/dji_error.h` | `f3938d881e1628fc9a12e1b982b77060b9006311` | NOASSERTION (read only) | raw codes `0xE0/E3/E4/DF/D6` |
 | [DJI Goggles 2 Release Notes U11](https://dl.djicdn.com/downloads/DJI_Goggles_2/Release_Note/U11/DJI_Goggles_2_Release_Notes_U11_EN.pdf) | v01.08–v01.11 | DJI | fw ↔ DJI Fly version pairing; v01.11 added O4 / O4 Pro support |
-| DJI community forum [tid 334784](https://bbs.dji.com/pro/detail?tid=334784) | via search summary | — | v01.13 ↔ DJI Fly 1.21.4 (secondary) |
+| **[DJI Goggles 2 Release Notes, 2026-10-20 edition](https://terra-1-g.djicdn.com/6189933d30024fc1b331bffe4fe41837/goggles-2/RN/20261020/DJI_Goggles_2_Release_Notes_EN.pdf)** | 12 pp., SHA-256 `5fae569c…94bcf`, pp. 1–4 read 2026-12-07 | DJI | **Primary.** v01.14 ↔ Fly 1.21.16 (2026-10-20); **v01.13 ↔ 1.21.4 (2026-07-02)**; v01.12 ↔ 1.16.0 (INAV OSD with O4); v01.11 ↔ 1.15.8 (O4 / O4 Pro support) |
+| DJI community forum [tid 334784](https://bbs.dji.com/pro/detail?tid=334784) | via search summary | — | secondary, superseded by the primary notes |
 | [DroneDJ 2026-10-23](https://dronedj.com/2026/10/23/dji-fpv-goggle-firmware-update/) | — | — | v01.14 ↔ DJI Fly 1.21.16 (third-party) |
 | [jakub-nev/dji-goggles2-usb-stream](https://github.com/jakub-nev/dji-goggles2-usb-stream) | `49d1caa5a29c` (2026-12-07) | GPL-3.0 | G2 input-direction only; no video-out content |
 | Evols/dji-goggles-bridge (existing pin `72c5f1d`) | — | CC-BY-4.0 | RNDIS/UDP 9003 session reviewed in detail (`PROTOCOL.md:20-232`, `src/rndis.py`, `src/goggles_3.py`) |

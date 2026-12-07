@@ -14,7 +14,7 @@ Evidence labels:
 Phase 1 did **not** rule out direct USB. The version step was rejected with `0xE3`, so the session never reached the state in which the mobile app receives video. Phase 1B findings:
 
 1. **`0xE3` is a DJI command return code meaning "invalid command parameter"** (DJI OSDK and PSDK). Our reply is a CRC-valid, seq-matched, 1-byte result code, not an opcode byte. A state or timing problem would more likely give `0xE4` ("unsupported in current state"). Whether the SDK table applies to goggles firmware is not proven.
-2. **Our transmitted version frames are byte-identical to both reference payloads.** The parameter that differs is the **version value**. DJI pairs our goggles firmware **01.13 with DJI Fly 1.21.4**; both strings we sent (`1.15.`, `1.21.1`) are older.
+2. **Our transmitted version frames are byte-identical to both reference payloads.** The parameter that differs is the **version value**. DJI's official release notes pair our goggles firmware **01.13 with DJI Fly 1.21.4**; both strings we sent (`1.15.`, `1.21.1`) are older. Whether the USB protocol *enforces* that pairing is a hypothesis.
 3. **A video subscription was never sent.** G2 + O3 needed camera subscription `02/EB` (+ `02/E8`) per o3; N3 + **O4 Air Unit Pro** needs `00/99 "camcap_common"` + register. Their semantics and expected replies are only partly documented.
 4. **RNDIS is promoted to a separate hypothesis.** Evols' hardware-validated macOS userspace RNDIS receiver (G3) uses the same `2ca3:0020` MI00/MI01 layout as our G2. The earlier G2 negative never addressed UDP 9003. G2 support for the required "share live view" service is unknown.
 
@@ -88,10 +88,16 @@ All transmitted frames were decoded from the run results and checked against the
 
 **Conclusion:** serialization, framing, routing, ack policy and CRCs are correct. Only the **version value** and the **timing** differ from the working references. With `e3` = invalid parameter, the value is the stronger suspect.
 
-DJI-published app pairing (DJI-PUB):
-- Goggles 2 v01.11 ↔ DJI Fly **1.15.8**; v01.08–v01.10 ↔ 1.12.0–1.13.4. Source: [DJI Goggles 2 Release Notes U11](https://dl.djicdn.com/downloads/DJI_Goggles_2/Release_Note/U11/DJI_Goggles_2_Release_Notes_U11_EN.pdf), pp. 1–4.
-- **v01.13 ↔ DJI Fly 1.21.4** (2026-07-02). Source: DJI community forum [bbs.dji.com tid 334784](https://bbs.dji.com/pro/detail?tid=334784), seen via search summary only; secondary.
-- v01.14 ↔ 1.21.16. Source: [DroneDJ 2026-10-23](https://dronedj.com/2026/10/23/dji-fpv-goggle-firmware-update/), third-party.
+DJI-published app pairing (DJI-PUB, **primary source**: [DJI Goggles 2 Release Notes, 2026-10-20 edition](https://terra-1-g.djicdn.com/6189933d30024fc1b331bffe4fe41837/goggles-2/RN/20261020/DJI_Goggles_2_Release_Notes_EN.pdf), 12 pages, SHA-256 `5fae569cf7d8db9df42c89e3f1cc25b3ecf244d2dd08aefb191efbe8ed294bcf`, pages 1–4 read 2026-12-07; first located by the user):
+
+| Firmware | Date | DJI Fly | Notes |
+|---|---|---|---|
+| v01.14.0000 | 2026-10-20 | 1.21.16 | minor bug fixes |
+| **v01.13.0000 (ours)** | **2026-07-02** | **1.21.4** | minor bug fixes |
+| v01.12.0000 | 2025-03-06 | 1.16.0 | INAV OSD with O4 / O4 Pro |
+| v01.11.0000 | 2025-01-09 | 1.15.8 | **added O4 Air Unit / O4 Pro support** |
+
+Earlier secondary sources (DJI forum tid 334784, DroneDJ 2026-10-23, the older U11 PDF) agree and are superseded by this edition. The pairing tells which app version DJI ships for the firmware. **Enforcement of that version over USB remains a hypothesis (H-V).**
 - The G2 capture's `"1.15."` matches the v01.11 era, so it was probably captured on older goggles firmware (o3 does not state theirs).
 
 ---
@@ -203,7 +209,7 @@ No posts, comments or contact.
 
 | Rank | Hypothesis | For | Against | Test |
 |---|---|---|---|---|
-| 1 | **H-V: version value too old for fw 01.13** | `e3` = invalid parameter (DJI tables); payload otherwise byte-identical to working refs; DJI pairs 01.13 with Fly 1.21.4 | pairing is secondary-sourced; table applicability inferred | **B5a** |
+| 1 | **H-V: version value too old for fw 01.13** | `e3` = invalid parameter (DJI tables); payload otherwise byte-identical to working refs; DJI's official notes pair 01.13 with Fly 1.21.4 | enforcement over USB unproven; table applicability inferred | **B5a** |
 | 2 | **H-R: G2 has a gated RNDIS/UDP 9003 live-view service** | identical RNDIS function; G3 service hardware-validated on macOS; G2 negative never tested 9003 | no G2 source mentions it; setting may not exist on G2 | **R1** (after menu check) |
 | 3 | **H-S: a video subscription is required** (`00/99 camcap_common` for O4 Pro; `02/EB` for O3) | documented on N3 + O4 Pro and G2 + O3 | replies undocumented; `02/EB` semantics unknown; goes to air-unit modules | **B5c** (`00/99` only) |
 | 4 | **H-X: PC mode has no video path** even with a complete session | mobile video is a separate LogicLink port; all vendor INs silent | never tested with version accepted | follows from B5 outcomes |
@@ -232,7 +238,7 @@ Common to all runs:
 
 Excluded: `02/EB`/`02/E8` (semantics unreviewable), the DJI Fly burst, other version strings, sender `2/0`, settings/simulator/file commands.
 
-### Track 2: RNDIS (new module, not yet written; to be adapted from Evols' documented protocol, CC-BY-4.0 attribution; Python 3.9 venv, PyUSB only, no driver)
+### Track 2: RNDIS (implemented offline 2026-12-07: `fpv_probe/rndis.py`, `fpv_probe/rndis_usb.py`, CLI `rndis --stage a|b`; written from Evols' documented protocol, CC-BY-4.0 attribution; Python 3.9 venv, PyUSB only, no driver; **not run on hardware**)
 
 | Run | Scope | USB writes |
 |---|---|---|
@@ -289,4 +295,39 @@ No further variants after this session without a new documented source. In paral
 - wllm-rbnt/third-eye `cce8d4b`: `PROTOCOL.md:847-938`, `pryer/app.py:1-30,48,121-142,187-193,274-283`.
 - dr00min/o3-usb-decoder `64c5801`: `poc/pi_endpoint/gold_app_seq.py`, `docs/protocol_notes.md:35-38,168-185,736-762,968-985`, `captures/recon/20260703_195421_nmap_udp_192.168.60.2.txt`.
 - Evols/dji-goggles-bridge `72c5f1d` (CC-BY-4.0): `PROTOCOL.md:20-232`, `src/rndis.py`, `src/goggles_3.py:20-95`, `README.md:65-82`.
-- DJI Goggles 2 Release Notes U11 PDF; DJI community forum tid 334784 (secondary); DroneDJ 2026-10-23.
+- **DJI Goggles 2 Release Notes, 2026-10-20 edition (primary)**: https://terra-1-g.djicdn.com/6189933d30024fc1b331bffe4fe41837/goggles-2/RN/20261020/DJI_Goggles_2_Release_Notes_EN.pdf. Older U11 PDF, DJI forum tid 334784 and DroneDJ 2026-10-23 are secondary and consistent.
+
+## 14. Session update (2026-12-07, after user review)
+
+- **Primary source** for the firmware ↔ app pairing is now DJI's official release notes (2026-10-20 edition, §2). Enforcement over USB remains hypothesis H-V.
+- **Git:** initial commit `9f2a558` on `main`; work continues on `research/dji-g2-final-usb`.
+- **B5a / B5b** approved by the user (B5b only if B5a returns `e3`, timing change only). Dry runs ready; see `research/dji/README.md`. **B5c** prepared as a dry run only (3 frames, `d5`/`d6`/`d7` counter, stop on no reply or status ≥ `0xC0`). **Pending approval.**
+- **R1a / R1b** implemented with offline tests against a simulated device (video, state-only, ICMP unreachable, silent, failure-cleanup cases). **Hardware execution pending approval.**
+- **R1c** (combined MI04 registration + RNDIS session) is a **hypothesis only**. It is not implemented and not approved, and will be considered only if R1b shows the service.
+- `02/EB` / `02/E8`: not sent, per instruction.
+- **Menu inspection** (Settings › About, Transmission › Pilot, shortcut menu) is pending from the user. DJI documents "OTG Wired Connection" as a footage-export mode, so it is not assumed to enable live video. **No settings changes** without discussion.
+- Success remains decoded moving aircraft video (L3).
+
+### 14.1 Menu inspection result (user, 2026-12-07)
+On G2 fw 01.13 there is no "OTG Wired Connection" or "Share Liveview" style setting in Settings › About, Transmission › Pilot or the shortcut menu. **H-R drops from rank 2 to rank 4.** Video over RNDIS on G3 required that sharing setting; without an equivalent on G2, R1b could at most show a handshake/type-1 response (the "sharing off" signature), which is not video. R1 stays prepared but is **low priority**. Recommend running it only if B5 gives no lead and the user still wants the cheap existence check.
+
+## 15. Final DUML session results (OBS-LOCAL, 2026-12-07)
+
+| Run | Change | Version reply | `00/99` | Video |
+|---|---|---|---|---|
+| B5a | `"1.21.4"` | **none** for ~16 s (anomaly) | — | none |
+| B5b | — | not run (condition "B5a returns `e3`" not met) | — | — |
+| B5c | B5a + `00/99 camcap_common` → `8/1` | **`e3`** | no reply (stopped after 1 of 3) | none |
+
+**Hypothesis updates:**
+- **H-V (version value): weakened.** `"1.21.4"`, the version DJI pairs with fw 01.13, is still rejected with `e3` (B5c). B5a's single no-reply was not reproduced.
+- **H-S (`00/99` subscription): negative as tested.** `8/1` never answered `10/1` over PC USB.
+- **H-T (timing): untested.** B5b's condition was not met. No evidence specifically supports it.
+- **H-R (RNDIS): low** (no sharing setting on G2; §14.1).
+- **H-X (PC mode has no video path): now the best-supported explanation**, still not proven.
+
+**Verdict:** by the stop criteria in §11 (B5a/B5c negative, R1 low priority, no materially new evidence), **park direct Goggles 2 USB research**. All tooling, fixtures, logs and raw captures are preserved. Revisit only if a new public source documents a PC-mode video path, a goggles firmware change, or a G2 live-view sharing service.
+
+## 16. Decision
+
+**Status 2026-12-07: direct Goggles 2 USB research is PARKED** (user decision after B5c). Evidence level L2: registration accepted and app heartbeats kept alive over PC-mode MI04; version step rejected (`e3`); no video on any interface. Tooling, tests, logs and local raw captures are preserved. Revisit only on a new public source for a PC-mode video path, a goggles firmware change, or a G2 live-view sharing service.

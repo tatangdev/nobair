@@ -1,5 +1,7 @@
 # FPV Spectator: Phase 1 report
 
+> **Status 2026-12-07: direct Goggles 2 USB research is PARKED** (user decision after B5c). Evidence level L2: registration accepted and app heartbeats kept alive over PC-mode MI04; version step rejected (`e3`); no video on any interface. Tooling, tests, logs and local raw captures are preserved. Revisit only on a new public source for a PC-mode video path, a goggles firmware change, or a G2 live-view sharing service.
+>
 > **Phase 1B corrections (2026-12-07):** several conclusions below were too strong. See `phase1b-analysis.md` §12. In short: the result is **inconclusive**, not a documented negative. `e3` matches DJI's published code "invalid command parameter". The version value, a video subscription and an RNDIS/UDP path remain untested. Corrected sentences are marked *(corrected)*.
 
 **Can stock DJI Goggles 2 send live aircraft video directly to a MacBook over USB?**

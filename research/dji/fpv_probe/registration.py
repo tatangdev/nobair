@@ -37,7 +37,17 @@ REGISTER_PAYLOAD = bytes.fromhex("1700002300415050000000000002")
 VERSION_PAYLOAD = bytes.fromhex("1d000100000000010600312e31352e")  # G2 DJI Fly capture (o3)
 # third-eye pryer/app.py:121-142 (G3 handsets, DJI Fly "1.21.1"), documented bytes.
 VERSION_PAYLOAD_THIRD_EYE = bytes.fromhex("1d000100000000010700312e32312e31")
-VERSION_VARIANTS = {"g2-capture": VERSION_PAYLOAD, "third-eye-g3": VERSION_PAYLOAD_THIRD_EYE}
+# B5a: third-eye layout with the DJI Fly version DJI pairs with G2 fw 01.13 (official release notes).
+VERSION_PAYLOAD_FLY_1_21_4 = bytes.fromhex("1d000100000000010700312e32312e34")
+VERSION_VARIANTS = {"g2-capture": VERSION_PAYLOAD, "third-eye-g3": VERSION_PAYLOAD_THIRD_EYE,
+                    "dji-fly-1.21.4": VERSION_PAYLOAD_FLY_1_21_4}
+# B5c (pending approval): N3 + O4 Air Unit Pro start frame, dji_protocol usb_mobile_protocol.md:149-160.
+# Byte 4 is a per-send counter ("increments by 1 or two on every send").
+CAMCAP_DEST = duml.addr(8, 1)
+CAMCAP_PAYLOAD = bytes.fromhex("02020000d507000000000013000d0063616d6361705f636f6d6d6f6e00000000")
+CAMCAP_MAX_SENDS = 3
+CAMCAP_INTERVAL_S = 5.0
+ERROR_CODES_MIN = 0xC0  # OSDK DJI_CMD_RETURN_CODE errors start at 0xC0 (FILE_TRANSFER_BUSY)
 # Sender for register/version only. 2/0 = mobile app address (third-eye 6.2, o3 gold_app_seq).
 APP_SOURCES = {"10/1": duml.addr(10, 1), "2/0": duml.addr(2, 0)}
 REGISTER_ACCEPTED = bytes.fromhex("18000000")
@@ -56,6 +66,8 @@ class Plan:
     continue_after_version_reject: bool = False
     version_variant: str = "g2-capture"
     app_source: str = "10/1"
+    back_to_back: bool = False
+    camcap: bool = False
 
     def __post_init__(self):
         if not 0 <= self.listen_s <= 15.0:
@@ -68,6 +80,17 @@ class Plan:
             raise ValueError(f"app_source must be one of {sorted(APP_SOURCES)}")
         if self.version_variant not in VERSION_VARIANTS:
             raise ValueError(f"version_variant must be one of {sorted(VERSION_VARIANTS)}")
+
+    def camcap_frame(self, index: int) -> duml.Frame:
+        if not 0 <= index < CAMCAP_MAX_SENDS:
+            raise ValueError("camcap index out of range")
+        payload = bytearray(CAMCAP_PAYLOAD)
+        payload[4] = (payload[4] + index) & 0xFF
+        return duml.Frame(PC_HOST, CAMCAP_DEST, (self.seq_start + 3 + index) & 0xFFFF, 0x00, 0x99,
+                          bytes(payload), ack_type=2)
+
+    def max_writes(self) -> int:
+        return MAX_WRITES + (CAMCAP_MAX_SENDS if self.camcap else 0)
 
     def own_requests(self) -> List[duml.Frame]:
         s = self.seq_start
@@ -99,8 +122,13 @@ class Plan:
                       "register reply payload == 18 00 00 00", "version reply first byte == 1d"],
             "continue_after_version_reject": self.continue_after_version_reject,
             "version_variant": self.version_variant,
+            "back_to_back (B5b: version sent right after register, no wait)": self.back_to_back,
+            "camcap (B5c)": ({"frames": [duml.encode(self.camcap_frame(i)).hex() for i in range(CAMCAP_MAX_SENDS)],
+                              "dest": "8/1", "interval_s": CAMCAP_INTERVAL_S,
+                              "stop_sending_if": "no reply within 1 s, or reply status >= 0xD0"}
+                             if self.camcap else False),
             "app_source (register/version only)": self.app_source,
-            "listen_s": self.listen_s, "hard_cap_s": HARD_CAP_S, "max_writes": MAX_WRITES,
+            "listen_s": self.listen_s, "hard_cap_s": HARD_CAP_S, "max_writes": self.max_writes(),
             "min_gap_own_requests_s": MIN_OWN_REQUEST_GAP_S, "min_gap_any_write_s": MIN_ANY_WRITE_GAP_S,
             "never_sent": ["simulator mode", "camera/flight/settings commands", "the DJI Fly start-up burst",
                            "source address 2/0", "retries of our own requests"],
@@ -160,16 +188,16 @@ def run(transport: Transport, plan: Plan, clock: Callable[[], float] = time.mono
     hb, reg, ver = plan.own_requests()
     our_addrs = tuple({PC_HOST, APP_SOURCES[plan.app_source]})
 
-    def write(frame: duml.Frame, name: str, own: bool) -> None:
-        if res.usb_writes >= MAX_WRITES:
+    def write(frame: duml.Frame, name: str, own: bool, no_gap: bool = False) -> None:
+        if res.usb_writes >= plan.max_writes():
             raise TransportError("write budget exhausted")
         gap = MIN_OWN_REQUEST_GAP_S if own else MIN_ANY_WRITE_GAP_S
         ref = st["last_own"] if own else st["last_write"]
-        if ref is not None:
+        if ref is not None and not no_gap:
             wait = gap - (clock() - ref)
             if wait > 0:
                 sleep(wait)
-        if own and st["last_write"] is not None:
+        if own and st["last_write"] is not None and not no_gap:
             wait = MIN_ANY_WRITE_GAP_S - (clock() - st["last_write"])
             if wait > 0:
                 sleep(wait)
@@ -268,15 +296,47 @@ def run(transport: Transport, plan: Plan, clock: Callable[[], float] = time.mono
         write(responder_reply(p82), "answer 00/82", own=False)
 
         st["phase"] = "register"
-        r = own(reg, "register", 1.0)
-        if r is None:
-            stop("register_no_or_mismatched_reply")
-            return res
-        if r.payload != REGISTER_ACCEPTED:
-            stop(f"register_not_accepted:{r.payload.hex()}")
-            return res
-        st["reg_accepted_at"] = clock()
-        r = own(ver, "version", 1.0)
+        if plan.back_to_back:
+            write(reg, "register", own=True)
+            write(ver, "version", own=True, no_gap=True)
+            res.exchanges[-1]["gap_after_register_s"] = round(
+                res.exchanges[-1]["sent_at_s"] - res.exchanges[-2]["sent_at_s"], 4)
+            replies: Dict[int, duml.Frame] = {}
+            until = clock() + 1.0
+            while len(replies) < 2:
+                f = pump(until, lambda f: f.response and f.seq in (reg.seq, ver.seq) and f.dst == reg.src,
+                         auto_answer=True)
+                if f is None:
+                    break
+                replies[f.seq] = f
+            for name, req in (("register", reg), ("version", ver)):
+                entry = [e for e in res.exchanges if e["name"] == name][-1]
+                rr = replies.get(req.seq)
+                if rr is not None:
+                    entry["reply"] = rr.summary()
+                    entry["reply_hex"] = duml.encode(rr).hex()
+                    entry["reply_payload_hex"] = rr.payload.hex()
+            r = replies.get(reg.seq)
+            if r is None or not duml.is_reply_to(r, reg):
+                stop("register_no_or_mismatched_reply")
+                return res
+            if r.payload != REGISTER_ACCEPTED:
+                stop(f"register_not_accepted:{r.payload.hex()}")
+                return res
+            st["reg_accepted_at"] = clock()
+            r = replies.get(ver.seq)
+            if r is not None and not duml.is_reply_to(r, ver):
+                r = None
+        else:
+            r = own(reg, "register", 1.0)
+            if r is None:
+                stop("register_no_or_mismatched_reply")
+                return res
+            if r.payload != REGISTER_ACCEPTED:
+                stop(f"register_not_accepted:{r.payload.hex()}")
+                return res
+            st["reg_accepted_at"] = clock()
+            r = own(ver, "version", 1.0)
         version_problem = None
         if r is None:
             version_problem = "version_no_or_mismatched_reply"
@@ -286,10 +346,29 @@ def run(transport: Transport, plan: Plan, clock: Callable[[], float] = time.mono
             stop(version_problem)
             return res
         if version_problem:
-            res.exchanges[-1]["continued_despite"] = version_problem
+            [e for e in res.exchanges if e["name"] == "version"][-1]["continued_despite"] = version_problem
 
         st["phase"] = "listen"
-        pump(clock() + plan.listen_s, None, auto_answer=True)
+        listen_end = clock() + plan.listen_s
+        if plan.camcap:
+            first_send = None
+            for i in range(CAMCAP_MAX_SENDS):
+                if first_send is not None:
+                    pump(min(first_send + i * CAMCAP_INTERVAL_S, listen_end), None, auto_answer=True)
+                if clock() >= listen_end:
+                    break
+                fr = plan.camcap_frame(i)
+                rr = own(fr, f"camcap_{i}", 1.0)
+                entry = [e for e in res.exchanges if e["name"] == f"camcap_{i}"][-1]
+                if first_send is None:
+                    first_send = t0 + entry["sent_at_s"]
+                if rr is None:
+                    entry["camcap_stop"] = "no_or_mismatched_reply"
+                    break
+                if rr.payload and rr.payload[0] >= ERROR_CODES_MIN:
+                    entry["camcap_stop"] = f"error_status:{rr.payload[0]:02x}"
+                    break
+        pump(listen_end, None, auto_answer=True)
         res.status = "completed" if not version_problem else "completed_after_version_reject"
     except TransportError as exc:
         stop(f"transport_error: {exc}")
