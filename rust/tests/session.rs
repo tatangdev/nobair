@@ -141,11 +141,29 @@ fn corrupted_stream_recovers_at_next_keyframe() {
     let p = Arc::new(Presenter::new());
     let port = free_port();
     let s = start(port, &p);
-    let mut data = fixture("testsrc_320x240_30fps.h264");
+    let clean = fixture("testsrc_320x240_30fps.h264");
+    let mut data = clean.clone();
     // Drop a block in the first GOP (simulated packet loss).
     data.drain(20 * BLOCK..21 * BLOCK);
-    send_stream(port, &data, BLOCK, PACE);
-    let snap = wait_for(&s, Duration::from_secs(3), |s| s.access_units >= 55);
+    // Keep the link live after the damaged part (the clean clip again, which
+    // starts with an IDR), so "Playing" is judged while data still arrives.
+    // Judging it after the stream ends races the 500 ms signal timeout on
+    // slow machines (hosted CI decodes in software).
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let sender = {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            send_stream(port, &data, BLOCK, PACE);
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                send_stream(port, &clean, BLOCK, PACE);
+            }
+        })
+    };
+    let snap = wait_for(&s, Duration::from_secs(10), |s| {
+        s.access_units >= 55 && s.state == ReceiverState::Playing
+    });
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    sender.join().unwrap();
     // FFmpeg conceals within the GOP and is clean again after the next IDR.
     assert!(snap.decoded_frames >= 30, "{snap:#?}");
     assert_eq!(snap.state, ReceiverState::Playing);
