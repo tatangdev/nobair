@@ -1,6 +1,6 @@
 # ADR-0001: Live media pipeline for the raw UDP H.264 receiver
 
-- Status: **Accepted** (Phase 2A, 2026-12-08). Synthetic and localhost evidence only. Real Cosmostreamer validation is pending ([hardware-validation.md](hardware-validation.md)).
+- Status: **Accepted** (Phase 2A, 2026-12-08). Decided on synthetic and localhost evidence; later **validated with real Cosmostreamer video** on 2026-12-08 ([hardware-validation.md](hardware-validation.md)).
 - Scope: macOS on Apple Silicon now; a credible path to Windows.
 
 ## Context
@@ -101,9 +101,9 @@ Flutter raster thread: copyPixelBuffer → fpv_texture_take_latest → CVMetalTe
 
 ## Known limitations and open questions
 
-- **Colour matrix.** Flutter's macOS external texture converts NV12 with **BT.601** coefficients (`FlutterExternalTexture.mm`, Flutter 3.41.2). HD H.264 is normally BT.709, which means a slight hue shift versus ffplay. The fix, if it's visible on real footage: ask VideoToolbox for BGRA through `hw_frames_ctx.sw_format` (a GPU conversion inside the decoder, about 0.5 GB/s of extra bandwidth at 1080p60). Decide after a side-by-side comparison with ffplay on real video.
+- **Colour matrix.** Flutter's macOS external texture converts NV12 with **BT.601** coefficients (`FlutterExternalTexture.mm`, Flutter 3.41.2). HD H.264 is normally BT.709, which means a slight hue shift versus ffplay. The fix, if it's visible on real footage: ask VideoToolbox for BGRA through `hw_frames_ctx.sw_format` (a GPU conversion inside the decoder, about 0.5 GB/s of extra bandwidth at 1080p60). Decide after a side-by-side comparison with ffplay on real video. **Update 2026-12-08:** the real stream is confirmed BT.709. A prototype showed that `sw_format = BGRA` alone falls back to software decoding; it also needs `color_range` set to full in `get_format`. See [hardware-validation.md](hardware-validation.md#colour-bt709-stream-shown-with-bt601-colours-found-2026-12-08-not-fixed). Not adopted until a hardware A/B.
 - **Display cadence.** About 57–59 of 60 fps were rendered locally. 60 Hz content against a 60 Hz display without vsync alignment drops an occasional frame. That's expected, and the newest frame always wins.
-- **End-to-end latency is not measured in milliseconds.** The in-app timings are decode time and data age only. The hardware plan compares against ffplay and the Pi's HDMI output using a physical reference.
+- **Latency** was measured on hardware (2026-12-08): 133 ms screen-to-compositor, 0–34 ms behind the Pi's HDMI output. The in-app timings are still decode time and data age only.
 - **Homebrew FFmpeg is GPL-3.0 and development-only.** See [packaging.md](packaging.md).
 - **H.265 is not supported** (not required by the verified stream). It would be a codec-ID parameter in the shim.
 

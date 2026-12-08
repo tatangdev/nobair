@@ -1,3 +1,5 @@
+> **Historical.** This is the original Phase 1 kickoff prompt (direct DJI USB research, now closed). Files it mentions under `docs/research/` and `research/dji/` were removed on 2026-12-08 and remain in git history. The project later moved to Flutter + Rust and Cosmostreamer (see `README.md`).
+
 # Claude Code kickoff prompt
 
 You are starting a new native macOS project for me, provisionally called FPV Spectator. Read `CLAUDE.md` and `docs/research/dji-goggles-2.md` in full first. Treat those files as the project requirements and initial research baseline. If this directory contains existing files, inspect them and preserve unrelated work.

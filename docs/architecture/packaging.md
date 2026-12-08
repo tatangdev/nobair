@@ -1,6 +1,6 @@
 # Native dependencies, packaging and licensing
 
-Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user decision, 2026-12-08). Distributed builds are GPL-2.0 because the planned analog receiver (Kepyur/wifi-sdr) is GPL-2.0-only.
+Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user decision, 2026-12-08). Builds that include the analog receiver are GPL-2.0-only as a whole, because wifi-sdr is GPL-2.0-only.
 
 ## Development requirements (this Mac)
 
@@ -21,7 +21,7 @@ Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user deci
 - cmake, ninja, pkgconf, xxd;
 - `mipsel-linux-gnu-binutils`, which assembles wifi-sdr's on-chip program.
 
-**Runtime dylib:** `libusb-1.0` (Homebrew).
+**Runtime dylib:** `libusb-1.0` (Homebrew). Not needed by a DJI-only build (`NOBAIR_SDR = 0`, see ADR-0003).
 
 ## Runtime requirements today (development builds)
 
@@ -29,37 +29,31 @@ Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user deci
 - **Consequence.** A development build only runs on a Mac with that Homebrew FFmpeg. **It must not be distributed.**
 - **Overrides.** `FPV_FFMPEG_DIR` (build.rs) and `RustCore.local.xcconfig` (Xcode, gitignored) select another FFmpeg.
 
-## Licensing facts
+## Licensing
 
-| Component | License | Note |
-|---|---|---|
-| Homebrew FFmpeg 9.1 | **GPL-3.0** (`--enable-gpl --enable-version3`, links x264/x265) | Never ship this build. |
-| A minimal FFmpeg build, configured without `--enable-gpl` and without `--enable-nonfree` | LGPL-2.1+ | Intended shipping configuration. Never add `--enable-version3`: LGPL-3 is incompatible with GPL-2.0-only. |
-| FPV Spectator (our code) | GPL-2.0-or-later | `LICENSE`. Distributed builds are GPL-2.0. |
-| Kepyur / wifi-sdr (planned analog receiver) | GPL-2.0 / GPL-2.0-only | Allowed under the project licence. Keep notices and record reused commits. |
-| libusb (Homebrew 1.0.30, dev) | LGPL-2.1-or-later | Used by the analog receiver. Ship it as a bundled dylib (relinkable). |
-| Flutter engine/framework | BSD-3-Clause | |
-| flutter_riverpod / riverpod | MIT | |
-| shared_preferences (+ platform packages) | BSD-3-Clause | |
-| Mornye (architectural reference only) | LGPL-3.0 | **No code copied.** Copying is not possible either: LGPL-3 is incompatible with GPL-2.0-only. |
-| media_kit / libmpv-darwin-build (evaluated, not used) | MIT scripts; LGPL/GPL binaries by flavor | Not a dependency. |
+The licence inventory and the list of redistribution blockers live in [../third-party-licenses.md](../third-party-licenses.md). In short: development builds link Homebrew's GPL-3.0 FFmpeg and must not be redistributed. A release needs the minimal LGPL-2.1 FFmpeg below, a bundled libusb, and a review of the Realtek firmware that comes with devourer.
 
-**FFmpeg (LGPL) obligations:**
-- Ship FFmpeg as **dynamic** libraries inside the app bundle. This is the simplest way to meet LGPL relinking.
-- Include the FFmpeg license and notices, plus the exact source and configure line used.
-- Static linking would add relinking obligations.
-- **GPL-2.0 compatibility:** the shipped FFmpeg must be LGPL-2.1-or-later. That means configuring **without** `--enable-version3`, because LGPL-3 cannot be combined with GPL-2.0-only code, and without `--enable-gpl` or `--enable-nonfree`.
+**FFmpeg (LGPL-2.1) obligations for a release:**
+- Ship it as **dynamic** libraries inside the app bundle. This is the simplest way to meet the relinking requirement.
+- Include the FFmpeg licence and notices, plus the exact source and configure line used.
+- Never `--enable-gpl`, `--enable-version3` or `--enable-nonfree`. LGPL-3 cannot be combined with GPL-2.0-only code.
 
-## Planned shipping build (not implemented in Phase 2A)
+## Planned redistributable build (not implemented)
 
 1. **Build script.** `scripts/build-ffmpeg-macos.sh` builds a pinned FFmpeg release from source, arm64 (optionally x86_64, lipo'd), with:
-   - `--disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect`
-   - `--enable-decoder=h264 --enable-parser=h264 --enable-hwaccel=h264_videotoolbox`
-   - `--enable-videotoolbox --enable-shared --disable-static`
-   - no GPL, no nonfree, and **no `--enable-version3`** (keeps it LGPL-2.1-or-later, compatible with GPL-2.0).
+   ```
+   ./configure --prefix=$OUT --install-name-dir='@rpath' --enable-shared --disable-static \
+     --disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect \
+     --disable-avformat --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample \
+     --enable-videotoolbox --enable-decoder=h264 --enable-parser=h264 --enable-hwaccel=h264_videotoolbox
+   ```
+   - No `--enable-gpl`, `--enable-nonfree` or **`--enable-version3`**. `configure` must report "License: LGPL version 2.1 or later".
+   - `--disable-autodetect` keeps OpenSSL, zlib, iconv and others out, so VideoToolbox must be enabled explicitly.
+   - Nobair calls only libavcodec and libavutil (`rust/native/fpv_decoder.c`). It uses no swscale; the rare software fallback converts by hand.
+   - Check: `otool -L` on both dylibs must show only system frameworks and libSystem.
 
    Only libavcodec and libavutil are needed. The expected size is a few MB. Downloading the source needs user approval.
-2. **Bundling.** Copy both dylibs to `fpv_spectator.app/Contents/Frameworks/` and set install names to `@rpath/...`, with the Runner rpath `@executable_path/../Frameworks`. Point `FPV_FFMPEG_DIR` at the build output.
+2. **Bundling.** Copy both dylibs to `Nobair.app/Contents/Frameworks/` and set install names to `@rpath/...`, with the Runner rpath `@executable_path/../Frameworks`. Point `FPV_FFMPEG_DIR` at the build output.
 3. **Notices.** Add a `LICENSES/` or "Acknowledgements" screen with the FFmpeg LGPL text and source offer.
 4. **Signing and notarisation** come later (out of scope now). Bundled dylibs must be signed with the app.
 

@@ -1,7 +1,8 @@
 # ADR-0003: Analog / HDZero receiver via Kepyur
 
 - Status: **Accepted, implemented; not yet validated on hardware** (2026-12-08). Built and tested assuming a TP-Link Archer T4U **v3** (RTL8812BU, USB `2357:0115`); the adapter arrives later.
-- Licence: allowed by the project licence (GPL-2.0-or-later, ADR in `CLAUDE.md`). Kepyur is GPL-2.0, and its base wifi-sdr is GPL-2.0-only.
+- Licence: allowed by the project licence (GPL-2.0-or-later). Licence details per component: [third-party-licenses.md](../third-party-licenses.md).
+- Supersedes the earlier project rule "one repo, no submodules" (Phase 2A `CLAUDE.md`). Upstream receiver code is now allowed only as pinned, unmodified submodules.
 
 ## Decision
 
@@ -53,4 +54,8 @@ RTL8812BU (USB, libusb) ─► wifi-sdr + devourer ─► kp::Radio (scan / watc
 - `git -C third_party/kepyur submodule update --init third_party/wifi-sdr`
 - `git -C third_party/kepyur/third_party/wifi-sdr submodule update --init external/devourer`
 - Homebrew: `cmake`, `ninja`, `pkgconf`, `libusb`, and `mipsel-linux-gnu-binutils`. wifi-sdr assembles a small program that runs on the adapter's own processor.
-- Without these, build with `--no-default-features`. That drops the analog source, and the app's SDR calls would then be missing.
+- **Digital-only build** (added 2026-12-08): none of the above is needed if the analog receiver is left out.
+  - Rust core only: `cargo build --release --no-default-features` (or `NOBAIR_SDR=0 scripts/build-rust-core.sh`).
+  - App: put `NOBAIR_SDR = 0` in `apps/spectator/macos/Runner/Configs/RustCore.local.xcconfig` (gitignored), then `flutter build macos`. The app then links neither Kepyur nor libusb.
+  - The C ABI stays the same: the `fpv_sdr_*` functions exist as stubs and return "This build does not include the analog / HDZero receiver.", which the app shows on the analog tile when someone presses Start.
+  - Verified 2026-12-08: the digital-only app builds (22.5 MB instead of 25.1 MB), links no libusb or libc++, contains no Kepyur symbols and launches. `cargo test --no-default-features` passes.

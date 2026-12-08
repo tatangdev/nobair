@@ -1,4 +1,27 @@
-# Phase 2B hardware validation plan (Cosmostreamer → FPV Spectator)
+# Hardware validation
+
+## Status by area (updated 2026-12-08)
+
+| Area | Status | Evidence |
+|---|---|---|
+| DJI via Cosmostreamer: live playback | **Hardware validated** | Checks 1, 2, 7 below |
+| Hardware decoding (VideoToolbox) | **Hardware validated** | Check 7 |
+| Signal interruption recovery (Ethernet, Pi reboot, air unit restart) | **Hardware validated** | Checks 9–11 |
+| Sustained playback (15 min fullscreen) | **Hardware validated** on the build before the black-flash fix; about 1 min on the fixed build | Checks 5, 8, run 2 |
+| Fullscreen | **Hardware validated**, black flashes fixed (user observation, about 1 min) | Check 8, run 2 |
+| Latency | **Measured once**: 133 ms Mac screen → compositor; 0–34 ms behind Pi HDMI | Checks 3, 4 |
+| Space shortcut | **Fixed in code, not re-tested on hardware.** Widget test `Space toggles the main source even after clicking a button` | Check 12 |
+| Colour (BT.601 vs BT.709) | **Not compared** on hardware | See below |
+| Analog reception (Kepyur) | **Not tested.** No adapter yet; Archer T4U revision unverified | ADR-0003 |
+| HDZero reception (Kepyur) | **Not tested** | ADR-0003 |
+| DJI + analog at the same time | **Not tested** on hardware (synthetic only) | |
+| Two-source UI, layouts, Channels/Tune | Synthetic tests only | `apps/spectator/test` |
+
+Builds tested since run 2 (audit fixes, rebuild reduction, frame-notification coalescing) have **not** been run against real video yet. Re-run check 1 and a short fullscreen check on the next bench session.
+
+---
+
+# Phase 2B DJI run (Cosmostreamer → app, then called "FPV Spectator")
 
 **Status: DONE FOR NOW (2026-12-08). User accepted the result; checks 12–13 are partial, and colour comparison was skipped.** Claude guides this interactively, one action at a time. The user does all physical steps.
 
@@ -11,7 +34,7 @@ In the results, **[M]** means measured: numbers from the app's own diagnostics l
 
 ## Before starting
 - Build: `cd apps/spectator && flutter build macos --release`
-- App: `apps/spectator/build/macos/Build/Products/Release/fpv_spectator.app`
+- App: `apps/spectator/build/macos/Build/Products/Release/Nobair.app` (was `fpv_spectator.app` at the time of these runs)
 - Close anything listening on 3000: `lsof -nP -iUDP:3000` should print nothing.
 
 ## Checks
@@ -182,7 +205,91 @@ The ffplay video timeline advances 0.300 s per 0.73 s of real time, a 0.41× rat
 
 **Not done:** colour comparison against the goggles/HDMI (BT.601 vs BT.709). The user reported no colour problem and accepted the result. Revisit only if a difference is noticed.
 
-**Known issues to fix later:**
-- The Space shortcut doesn't toggle the receiver.
-- About 11% stale drops with real stream bursts.
+**Known issues at the end of run 2** (status 2026-12-08):
+- The Space shortcut doesn't toggle the receiver. **Fixed in code later the same day**, with a widget test; not re-tested on hardware.
+- About 11% of decoded pictures are replaced before display ("stale") with real stream bursts. This is the newest-picture policy working, not visible stutter by itself. See "What the frame-rate numbers mean" below.
 - CPU about 23% of one core in fullscreen (not profiled).
+
+---
+
+# Measurement terms and method (for future runs)
+
+Different numbers measure different things. Don't compare them as if they were the same.
+
+| Term | What it covers | How we get it |
+|---|---|---|
+| Screen-to-compositor latency | Mac screen (timer) → drone camera → radio → goggles → Pi → Ethernet → receive, decode → macOS compositor. Excludes the final panel scan-out. | Timer method of check 3. The 133 ms result is this. |
+| Glass-to-glass (camera-to-display) latency | The same, plus the display panel. | Phone photo of both screens (check 4). Includes each panel's input lag. |
+| Delay relative to another display | Difference between two players filmed in the same photo. | Check 4: 0–34 ms behind Pi HDMI. Not an absolute latency. |
+| Decode time | Time inside the decoder per picture. | App diagnostics ("avg decode"). A few ms; not end-to-end latency. |
+| Decoded fps | Pictures out of the decoder per second. | App diagnostics. |
+| Rendered fps (DJI) | **New** pictures the Flutter texture took per second. Re-shown pictures are not counted. | App diagnostics. |
+| Presented fps | Frames the display actually showed. | **Not measured.** Needs a high-speed camera or display tracing. |
+| CPU | Average and peak, in % of **one** core. | `top -pid <pid> -l 0 -s 10`. |
+| Memory | Resident memory (RSS / `top` MEM). Not the same as Activity Monitor's "Memory" column. | `top`. |
+
+## Fair comparison with ffplay
+
+The reference ffplay command from the original setup is kept above as historical evidence. On this 60 fps stream it presents at 25 fps (raw H.264 has no timestamps, and with `-probesize 32` ffplay guesses 25 fps), so its latency grows without limit. That makes it a poor latency baseline.
+
+For a fair best-case ffplay baseline, on the same bench, one player at a time on UDP 3000 (never both):
+
+1. Same source and settings: Cosmostreamer unchanged, same Ethernet link, same Mac, same window size, the player on the same display.
+2. Run two ffplay variants, each for at least 10 timer shots starting at least 10 s after launch (so start-up catch-up doesn't count):
+   - **A, frame rate forced:** `ffplay -f h264 -framerate 60 -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 udp://0.0.0.0:3000`
+   - **B, display immediately:** `ffplay -f h264 -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 -vf setpts=0 udp://0.0.0.0:3000`
+
+   Watch ffplay's own status line: the queue size (`vq`) must stay near 0, otherwise the run isn't live.
+3. Then run Nobair the same way. Use the same timer page and the same screenshot method, and read the values in the same way (blurred digits count as the earlier value).
+4. Repeat the whole set twice and report the median and the range for each player. Say how many shots were unreadable.
+
+Only claim that Nobair is faster or slower than ffplay if the medians differ by more than one display frame (about 17 ms) in both repetitions.
+
+## What the frame-rate numbers mean
+
+Earlier DJI runs showed about 59.8 decoded fps against 53.1 rendered fps (check 5). Here is how each number is computed (code review 2026-12-08):
+
+- **Decoded fps:** pictures out of the decoder (`session/mod.rs`, counted before `Presenter::publish`).
+- **Rendered fps:** pictures the Flutter texture **took new** (`Presenter::take` via `copyPixelBuffer`). Flutter asks for at most one picture per display frame, and only after a frame-available notification. Re-shown pictures are not counted.
+- **Stale drops** (decoded minus rendered): a newer picture replaced an older one before any display frame took it. Those pictures were decoded but never shown. At 60 fps on a 60 Hz display, that shows up as a small judder (one picture skipped, the next held), **not** as black and not as added latency.
+- **Possible causes it cannot tell apart:**
+  - bursty arrival from the network or the parser;
+  - a display frame that started late because the main thread was busy (on macOS, Flutter runs Dart on the main thread, and frame notifications queue behind it);
+  - a 59.94 vs 60 Hz mismatch, which explains only about 0.06 fps.
+- **What it does not count:** pictures the compositor dropped later, repeated display frames, and black frames.
+
+**Added 2026-12-08:** the DJI status now also reports:
+- `reshown_frames`: display frames that repeated the previous picture;
+- `empty_display_frames`: display frames that got **no** picture, which would paint black.
+
+While playing, `empty_display_frames` should stay flat. These are new counters and have not been run on hardware yet. Builds after 2026-12-08 also cut UI rebuilds and merge frame notifications (commit `402bad7`). Re-measure rendered fps on the next bench session before drawing conclusions. **Don't add buffering to raise rendered fps.** Low latency comes first.
+
+## Colour: BT.709 stream shown with BT.601 colours (found 2026-12-08, not fixed)
+
+- **Measured:**
+  - The real DJI stream is BT.709, limited range (ffplay log in `captures/20261208-hw2b/`, local only).
+  - A synthetic BT.709 stream decoded through VideoToolbox gives `420v` buffers correctly tagged `YCbCrMatrix = ITU_R_709_2`.
+- **Engine source (Flutter 3.41.2, `FlutterExternalTexture.mm`):** Flutter ignores the colour attachments on NV12 buffers. It chooses BT.601 from the pixel format alone. Range (video vs full) is handled correctly; the matrix is always BT.601.
+- **Effect (computed):** saturated colours shift slightly. Pure red 255,0,0 shows as 233,0,2; grass green 76,140,51 as 81,153,54. Greys are unaffected. The difference is visible side by side, subtle on its own.
+- **Candidate fix (prototype only, not in the app):** ask VideoToolbox for BGRA output, so the decoder does the conversion with the stream's own matrix on the GPU. Flutter then uses its BGRA path, the same as the analog source.
+  - In the prototype this decoded colour bars exactly, with hardware decoding kept and no measurable decode-time change.
+  - Each picture grows from 3.1 MB to 8.3 MB, and Flutter no longer does its own YUV→RGB pass.
+  - It relies on an FFmpeg detail: the `videotoolbox` BGRA mapping only accepts full range, so the decoder must be told "full range" while VideoToolbox still reads the stream's limited range.
+  - **Needs a hardware A/B** (latency, CPU, colour against the goggles or the Pi HDMI) before it replaces the validated NV12 path.
+- The rare software-decode fallback also shows BT.601 colours. Leave it unless it turns out to matter.
+
+## Remaining black-flash hypotheses (if flashes come back)
+
+Status: the flashes were gone in run 2 (user observation, about 1 minute). If they return, these are the remaining candidates, from code and engine review:
+
+1. **Brief "Receiving" state.** If datagrams arrive but no picture decodes for more than 500 ms, the DJI tile leaves the playing state and removes the video for at least one 250 ms status poll. The sustained log never showed this, so it's unlikely.
+2. **The window's fullscreen animation**, when toggling only.
+3. **The texture cache failing to wrap a buffer.** Rare, never observed.
+
+Procedure (one step at a time, bench rules as above):
+1. Run the current build with `--dart-define=FPV_STATUS_LOG=true`. Go live, fullscreen, for 2 minutes, and say "now" at each flash.
+2. Compare each "now" with the log:
+   - a state other than `playing` points to cause 1;
+   - a rising `empty_display_frames` points to 3;
+   - neither points to the compositor.
+3. Press `F` five times, then `1`, `2`, `3` five times each, and report flashes only at those moments (cause 2).

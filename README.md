@@ -1,26 +1,70 @@
 # Nobair
 
-Offline, low-latency spectator viewer for group FPV flying: watch the live FPV feeds on a laptop instead of a phone screen.
+Nobair is an open-source FPV spectator app for watching live drone video together on a computer, instead of crowding around a phone or a pair of goggles.
 
-- **Sources:** DJI (through a Raspberry Pi running Cosmostreamer) and analog / HDZero (through a USB Wi-Fi adapter, using Kepyur), side by side.
-- **Stack:** Flutter UI, Rust core, FFmpeg/VideoToolbox.
-- **Platforms:** macOS (Apple Silicon) first; Windows next.
-- Never a primary flight display.
+It brings existing FPV receiver technologies into one desktop app, with a focus on low-latency video, a simple setup at the field, and working fully offline. Nobair is built with Flutter, Rust and native media libraries, with extensive AI assistance (see [How Nobair is developed](#how-nobair-is-developed)).
 
-**Status 2026-12-08: Phase 2B macOS MVP implemented, ready for hardware validation.**
+> **Safety:** Nobair is for spectators only. Never use it as the pilot's flight display.
 
-- **Verified (synthetic, localhost):** end-to-end playback inside the Flutter window of a synthetic 1080p60 raw UDP H.264 stream. VideoToolbox hardware decode about 2 ms per frame, about 60 fps decoded, signal-loss detection and auto-recovery.
-- **Not yet done:** real Cosmostreamer validation and latency comparison (`docs/architecture/hardware-validation.md`).
+## What it does
 
-Video source today: a Raspberry Pi running Cosmostreamer, sending **raw UDP H.264** to this computer (default port 3000).
+- Shows up to two live feeds at once: one **DJI** feed and one **analog or HDZero** feed, side by side, single, or picture-in-picture.
+- **DJI:** receives the raw H.264 stream that [Cosmostreamer](https://cosmostreamer.com/) on a Raspberry Pi sends over the network from DJI goggles, and decodes it with FFmpeg and Apple VideoToolbox (hardware decoding).
+- **Analog and HDZero:** uses [Kepyur](https://github.com/gilankpam/kepyur) to receive 5.8 GHz video with a supported USB Wi-Fi adapter working as a software-defined radio. Includes Kepyur's channel scan, manual tuning and link readout.
+- Shows signal loss clearly. A kept last frame is dimmed and labelled, never shown as live. Playback resumes by itself when the signal returns.
+- No accounts, no cloud, no telemetry.
 
-## Quick start (development, macOS)
+## What Nobair builds on, and what it adds
 
-Needs:
+Nobair did not invent the video links, the radio or the decoders it uses. Those come from other projects, credited in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md):
 
-- Flutter 3.41+, Rust (rustup), Xcode 27+ and CocoaPods;
-- Homebrew `ffmpeg libusb cmake ninja pkgconf mipsel-linux-gnu-binutils` (development-only, see `docs/architecture/packaging.md`);
-- the Kepyur submodules:
+- **Kepyur** (by Gilang) provides the whole analog and HDZero receiver: scanning, demodulation and decoding. It builds on **wifi-sdr** and **devourer**.
+- **Cosmostreamer** gets the DJI video out of the goggles and onto the network. It runs on the user's Raspberry Pi; Nobair contains none of its code.
+- **FFmpeg** parses and decodes H.264.
+
+Nobair's own work is the integration:
+- the desktop app and its UI;
+- receiving and presenting both sources with low added latency;
+- passing decoded frames to the screen as GPU buffers without copying them;
+- the macOS build of Kepyur (from outside its source tree);
+- diagnostics.
+
+## Status
+
+| Feature | Status |
+|---|---|
+| DJI through Cosmostreamer (raw UDP H.264) | **Hardware validated** on macOS: live playback, hardware decoding, recovery after interruptions, 15 min fullscreen run |
+| Analog reception through Kepyur | Implemented, **awaiting hardware validation** (no adapter tested yet) |
+| HDZero reception through Kepyur | Implemented, **awaiting hardware validation** |
+| DJI and analog/HDZero at the same time | Implemented, **awaiting hardware validation** |
+| macOS on Apple Silicon | Supported (development builds only, see Limitations) |
+| macOS on Intel | Not supported yet |
+| Windows | Planned |
+| Linux | Planned, not started |
+
+What was measured with the DJI setup (one bench session, 2026-12-08, 1080p60, MacBook Air M2):
+- About 133 ms from a timer on the Mac screen, through the drone camera and the whole DJI and Cosmostreamer chain, to the Mac's compositor.
+- 0 to 34 ms behind the Raspberry Pi's own HDMI output.
+- About 23% of one CPU core in fullscreen.
+
+These are single-session numbers, not guarantees. Details and methods: [docs/architecture/hardware-validation.md](docs/architecture/hardware-validation.md).
+
+## Known limitations
+
+- **Development builds only.** The app links Homebrew's FFmpeg, which is a GPL-3.0 build, and Homebrew libusb, both by absolute path. These builds only run on a Mac with the same Homebrew packages and **must not be redistributed**. A redistributable build needs a minimal LGPL FFmpeg and libusb bundled inside the app, and a licence review of the Realtek firmware that the analog receiver includes. None of that is done yet ([docs/third-party-licenses.md](docs/third-party-licenses.md)).
+- Apple Silicon only (arm64).
+- The analog/HDZero receiver has only been built and tested without hardware. It assumes a TP-Link Archer T4U v3 (RTL8812BU).
+- DJI support depends on Cosmostreamer. Direct USB from DJI goggles did not work ([docs/research/phase1-conclusion.md](docs/research/phase1-conclusion.md)).
+- DJI colours are converted with the BT.601 matrix, but the stream is BT.709 (a Flutter limitation), so saturated colours shift slightly. A fix is prototyped but not yet tested on hardware.
+
+## Build and run (macOS, development)
+
+**You need:**
+- Flutter 3.41+, Rust (rustup), Xcode and CocoaPods.
+- Homebrew `ffmpeg` (development only).
+- For the analog/HDZero receiver, also:
+  - Homebrew `libusb cmake ninja pkgconf mipsel-linux-gnu-binutils`;
+  - the Kepyur submodules:
 
 ```sh
 git submodule update --init third_party/kepyur
@@ -28,42 +72,81 @@ git -C third_party/kepyur submodule update --init third_party/wifi-sdr
 git -C third_party/kepyur/third_party/wifi-sdr submodule update --init external/devourer
 ```
 
+**Build:**
+
 ```sh
 cd apps/spectator
 flutter pub get
-flutter build macos            # Xcode phase builds rust/ first
+flutter build macos          # the Xcode build compiles the Rust core (and Kepyur) first
 open build/macos/Build/Products/Release/Nobair.app
 ```
 
-**Using the app:**
+**DJI-only build.** You can skip the Kepyur submodules, libusb and the extra tools. Put `NOBAIR_SDR = 0` in `apps/spectator/macos/Runner/Configs/RustCore.local.xcconfig`, then build as above. The analog source then reports that it isn't included in this build.
 
-- Press **Start** (or Space) to listen on UDP 3000, or type another port first.
-- Optional bind address and source filter are under the network-settings button.
-- **F** toggles fullscreen, **D** shows diagnostics, **Esc** leaves fullscreen.
-- Make sure no other program (for example ffplay) is using the port.
+**Use:**
+- Click **Sources**, then start DJI (it listens on UDP port 3000 by default) or the analog receiver.
+- Shortcuts:
+  - **Space**: start/stop
+  - **1 / 2 / 3**: layout
+  - **X**: swap the two feeds
+  - **C**: channels
+  - **D**: diagnostics
+  - **F**: fullscreen
+  - **Esc**: close a panel or leave fullscreen
+  - **⌘,**: settings
+- Only one program can listen on a UDP port. Close ffplay or anything else using port 3000 first.
 
-**Synthetic test stream** (no hardware):
+**Test without hardware:**
+
+```sh
+cd rust && cargo test                       # core, with synthetic H.264 fixtures
+cd apps/spectator && flutter test           # UI and state, with fake receivers
+```
+
+A synthetic stream to watch:
 
 ```sh
 ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultrafast \
   -tune zerolatency -bf 0 -g 120 -b:v 20M -pix_fmt yuv420p -f h264 'udp://127.0.0.1:3000?pkt_size=1400'
 ```
 
-**Tests:**
+## Documentation
 
-- `cd rust && cargo test`
-- `cd apps/spectator && flutter test`
+- [docs/architecture/](docs/architecture/README.md): how it works, design decisions (ADRs), hardware validation.
+- [docs/third-party-licenses.md](docs/third-party-licenses.md): licence inventory and what a release still needs.
+- [docs/architecture/packaging.md](docs/architecture/packaging.md): build dependencies and the plan for a redistributable FFmpeg.
+- [docs/upstream-contributions.md](docs/upstream-contributions.md): small macOS changes that could help upstream projects.
+- [CLAUDE.md](CLAUDE.md): working rules for the AI assistant (and a compact project summary).
 
-**Licence:** GPL-2.0-or-later (see `LICENSE`). Released builds are distributed under GPL-2.0, because the analog receiver builds on GPL-2.0-only components (Kepyur, wifi-sdr). If you share a build, share its source too.
+## Acknowledgements
 
-**Docs:**
+Nobair stands on the work of other people:
+- **[Kepyur](https://github.com/gilankpam/kepyur)** by Gilang and contributors, for the analog and HDZero receiver.
+- **[wifi-sdr](https://github.com/snokvist/wifi-sdr)** by snokvist and contributors, for turning Wi-Fi adapters into software-defined radios.
+- **[devourer](https://github.com/OpenIPC/devourer)** by the OpenIPC contributors (built from snokvist's fork), for the userspace Realtek Wi-Fi driver.
+- **[Cosmostreamer](https://cosmostreamer.com/)**, for streaming DJI goggles video over the network.
+- **[FFmpeg](https://ffmpeg.org/)**, for H.264 parsing and decoding.
+- **[libusb](https://libusb.info/)**, Flutter, Riverpod, and others.
+- **[Mornye](https://github.com/mornyeapp/Mornye)** inspired the Flutter + Rust architecture and our commit conventions. No Mornye code is used.
 
-- `CLAUDE.md`: project rules, scope and architecture summary.
-- `docs/architecture/`: architecture overview, ADR-0001 (media pipeline), ADR-0002 (Flutter↔Rust boundary), packaging and licensing, hardware validation plan.
-- `docs/prompts/`: kickoff prompts.
+Full list, roles and licences: [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md).
 
----
+## How Nobair is developed
 
-# Phase 1 (closed): direct DJI Goggles 2 USB
+Nobair is developed with extensive AI assistance using [Claude Code](https://claude.com/claude-code). Most of the code and documentation was written by the AI under the project owner's direction.
 
-Getting live video straight from the Goggles 2 over USB did not work with stock firmware and macOS (no video, evidence level L2). See `docs/research/phase1-conclusion.md`. The tooling and detailed research were removed on 2026-12-08 and remain in git history.
+A person remains responsible for:
+- the project's direction and architecture decisions;
+- all hardware testing, which is done by hand on real equipment;
+- reviewing what goes into the repository;
+- any release.
+
+Test results in this repository say whether they were measured, observed by eye, or only run with synthetic data.
+
+## Licence
+
+Nobair's own code is licensed under **GPL-2.0-or-later** ([LICENSE](LICENSE)).
+
+Builds that include the analog/HDZero receiver combine it with GPL-2.0-only code (wifi-sdr, and Realtek code in devourer). Such builds as a whole can only be distributed under GPL-2.0. If you share a build, you must also share the matching source code.
+
+Third-party components keep their own licences: [docs/third-party-licenses.md](docs/third-party-licenses.md).

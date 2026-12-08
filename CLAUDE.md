@@ -33,28 +33,28 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 - Cosmostreamer clients `192.168.77.2:3000`, block size 1400, RTSP off.
 - Observed 1920×1080 H.264 at a reported 60 fps.
 - Reference playback: `ffplay -f h264 -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 udp://0.0.0.0:3000`.
-- Latency observations are qualitative only (no ms measured).
+- Measured 2026-12-08 (`docs/architecture/hardware-validation.md`): 133 ms from Mac screen through the drone camera to the macOS compositor; 0–34 ms behind the Pi's HDMI output.
 
 **Do not modify that network or the Cosmostreamer configuration.** Don't hardcode its addresses, the `en8` interface or the video properties in the app.
 
-## Current phase: 2A/2B (macOS MVP)
+## Current status (macOS MVP)
 
-- **Phase 2A** (media pipeline + foundation): implemented. See `docs/architecture/`.
-- **Phase 2B** (macOS MVP): validated with real Cosmostreamer video (`docs/architecture/hardware-validation.md`).
-- **Two-source app + analog/HDZero receiver:** implemented 2026-12-08. The analog side is not yet validated on hardware: it waits for the Archer T4U v3.
-- Do not begin Phase 3 (Windows), 4 (analog/Kepyur/T4U) or 5 (Linux/mobile/other receivers) without the user.
+- **DJI via Cosmostreamer:** hardware validated 2026-12-08 (`docs/architecture/hardware-validation.md`).
+- **Two-source app + analog/HDZero receiver (Kepyur):** implemented 2026-12-08, synthetic tests only. **Not validated on hardware**: it waits for the Archer T4U (revision still unverified; the build assumes v3). Never describe it as working until the adapter test passes.
+- Feature status for the public is the table in `README.md`. Keep it in sync with the evidence.
+- Do not begin Windows, Linux, mobile or other receivers without the user.
 
 **Phase 1 (direct Goggles 2 USB) is CLOSED at L2.** Registration and heartbeats worked, version → `e3`, and no video. Do **not** reopen it or repeat its experiments. Its tooling and detailed docs were removed on 2026-12-08 (user decision). `docs/research/phase1-conclusion.md` keeps the result; the rest is in git history (commit `402bad7`).
 
 **Out of scope now:**
 
 - direct DJI USB, firmware mods, USB gadget bridge;
-- analog/SDR/Kepyur/T4U and HDZero implementation, until the adapter is verified and the user starts that phase; Goggles 3;
+- new receiver types beyond DJI/Cosmostreamer and Kepyur analog/HDZero; Goggles 3;
 - Windows/Linux/mobile implementations;
 - more than the two feeds above, RTSP, recording, OBS, virtual camera, retransmission, audio, H.265 (unless the verified stream needs it);
 - cloud, accounts, backend, database, telemetry;
 - automatic network configuration;
-- branding, final naming, distribution infrastructure, auto-update, signing, notarisation.
+- branding, distribution infrastructure, public releases, installers, auto-update, signing, notarisation.
 
 ## Architecture (agreed; details in docs/architecture/)
 
@@ -72,29 +72,32 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
   - Never present a frozen frame as live.
   - A bound UDP socket is "waiting", not "connected".
 - **Platform code** is isolated: macOS in `apps/spectator/macos/Runner`. Windows will need D3D11 decode plus a BGRA shared-texture conversion (Phase 3).
-- **Future receivers** (analog SDR via native C/C++ DSP + FFI, HDZero, capture devices) publish platform buffers into the same presenter and may skip H.264 entirely. Create no modules for them until they are implemented.
+- **Receivers publish platform buffers into a presenter slot** (DJI: decoded NV12, slot 0; analog/HDZero: BGRA from Kepyur, slot 1). Create no modules for other receivers until they are implemented.
 
 ## Repository layout
 
 ```
-CLAUDE.md, README.md
+CLAUDE.md, README.md, ACKNOWLEDGMENTS.md, LICENSE
 apps/spectator/          Flutter app (lib/, test/, macos/)
 rust/                    fpv_core: src/{api,config,diagnostics,ffi,receivers,sdr,session,video}, native/, include/, tests/
 native/sdr/              Kepyur build wrapper for macOS + C bridge (fpv_sdr)
 third_party/kepyur/      pinned submodule (GPL-2.0): analog/HDZero receiver, wifi-sdr, devourer
-docs/architecture/       ADRs, packaging/licensing, hardware validation plan
+docs/architecture/       ADRs, packaging, hardware validation
+docs/third-party-licenses.md   licence inventory + redistribution blockers
+docs/upstream-contributions.md possible upstream patches (none sent)
 docs/research/           Phase 1 conclusion (historical)
 docs/prompts/            kickoff prompts
 scripts/                 build-rust-core.sh
 ```
 
-Only create paths needed by the current work. One repo, no submodules, no microservices, no DI frameworks, no speculative abstractions.
+Only create paths needed by the current work. One repo, no microservices, no DI frameworks, no speculative abstractions. Upstream receiver code comes in only as pinned, **unmodified** git submodules (ADR-0003). Nobair-specific glue lives outside them (`native/sdr/`). Don't move a pin without a concrete reason.
 
 ## Build and test
 
 - Rust: `cd rust && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check`.
 - Flutter: `cd apps/spectator && flutter analyze && flutter test`.
 - App: `cd apps/spectator && flutter build macos` (the Xcode phase builds the Rust core and Kepyur). Produces `Nobair.app`.
+- DJI-only build (no Kepyur, libusb or SDR tools): `NOBAIR_SDR = 0` in `apps/spectator/macos/Runner/Configs/RustCore.local.xcconfig`; core alone: `cargo test --no-default-features`. Keep both configurations building.
 - **Kepyur build prerequisites:**
   - submodules: see ADR-0003;
   - Homebrew `cmake ninja pkgconf libusb mipsel-linux-gnu-binutils`.
@@ -145,6 +148,7 @@ Adopted from Mornye's CONTRIBUTING.md ("Code and Commit Style", read 2026-12-08)
 - **Shipped FFmpeg must be LGPL-2.1-or-later:** no `--enable-version3`, no `--enable-gpl` extras such as x264/x265, no nonfree. LGPL-3 is not compatible with GPL-2.0-only. Homebrew FFmpeg stays development-only.
 - **iOS App Store distribution conflicts with the GPL.** Raise it before any iOS/iPadOS phase.
 - Changing the licence needs the user.
+- **No release yet.** Blockers (FFmpeg, libusb bundling, Realtek firmware review, notices) are in `docs/third-party-licenses.md`. Update that file and `ACKNOWLEDGMENTS.md` whenever a dependency, pin or linked library changes.
 
 ## Research and engineering discipline
 
