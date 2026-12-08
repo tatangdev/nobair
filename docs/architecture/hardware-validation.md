@@ -1,6 +1,8 @@
 # Phase 2B hardware validation plan (Cosmostreamer → FPV Spectator)
 
-**Status: NOT YET PERFORMED.** Every result below is pending. Claude guides this interactively, one action at a time. The user does all physical steps.
+**Status: DONE FOR NOW (2026-12-08). User accepted the result; checks 12–13 are partial, and colour comparison was skipped.** Claude guides this interactively, one action at a time. The user does all physical steps.
+
+In the results, **[M]** means measured: numbers from the app's own diagnostics log (`--dart-define=FPV_STATUS_LOG=true`, sampled once per second) or from system tools. **[Q]** means qualitative: the user's visual observation. Raw logs stay local in `captures/20261208-hw2b/` (gitignored).
 
 **Rules:**
 - Bench only: **props off**, O4 Air Unit Pro cooling, **aircraft disarmed**.
@@ -16,21 +18,171 @@
 
 | # | Check | How | Pass criterion | Result |
 |---|---|---|---|---|
-| 1 | Live Cosmostreamer video | Start app, Start | State "Live", aircraft video visible, diagnostics show `1920 × 1080` (or the actual) and Hardware decode **Yes** | pending |
-| 2 | Offline | Wi-Fi off, repeat 1 | Same as 1 | pending |
-| 3 | Latency vs ffplay | Film a stopwatch (or a fast blinking LED) with the aircraft camera; phone-record the Mac screen and the stopwatch together; repeat with the reference ffplay command | App ≈ ffplay (difference within one frame or so); record ms from the slow-motion video | pending |
-| 4 | Latency vs Pi HDMI | Same method with the Pi's HDMI display in the shot | Record difference in ms | pending |
-| 5 | Sustained stability | 15 min live | No growth in stale frames/s beyond display cadence, queue depth near 0, no overflow, memory flat | pending |
-| 6 | CPU and memory | Activity Monitor (or `top -pid <pid>`) during 5 | Record % CPU and memory. Expect a low single-digit CPU share with hardware decode | pending |
-| 7 | Hardware decoder | Diagnostics "Hardware decode" | "Yes (VideoToolbox GPU buffers)" from frame format | pending |
-| 8 | Fullscreen | `F` / button, 2 min | Smooth, rendered fps unchanged | pending |
-| 9 | Ethernet unplug/replug | Unplug the USB-C Ethernet adapter 10 s, replug | "Signal lost" within ~0.5 s, no frozen frame, video resumes by itself | pending |
-| 10 | Pi reboot | Reboot Pi from its UI or power cycle as the user normally does | "Signal lost", then automatic resume | pending |
-| 11 | Aircraft video interruption | Power-cycle the air unit (bench, props off) | "Signal lost" or "Receiving, no picture" then resume | pending |
-| 12 | Repeated Start/Stop | 20× Space | Always returns to Live, no error, port released | pending |
-| 13 | App restart | Quit (⌘Q) and relaunch | Port setting kept, Start works | pending |
-| 14 | Cleanup | After Stop: `lsof -nP -iUDP:3000` | No socket held; CPU near idle | pending |
+| 1 | Live Cosmostreamer video | Start app, Start | State "Live", aircraft video visible, diagnostics show `1920 × 1080` (or the actual) and Hardware decode **Yes** | **PASS** (run 1, 2026-12-08). [Q] Real O4 Pro aircraft video displayed in the Flutter app, user: "looks pretty good". [M] Live about 2 s after Start, 1920×1080, hardware decode true. |
+| 2 | Offline | Wi-Fi off, repeat 1 | Same as 1 | **PASS** (run 1, 717–807 s). [Q] The user turned Wi-Fi off and reported normal playback. [M] Live for the whole 89 s, 1920×1080, hardware decode, decoded 59.9 fps on average (min 54), about 7.8 Mbit/s, 3 decode errors at start, 0 overflow. Note: when Claude checked afterwards, Wi-Fi was on again (`en0` active), so Wi-Fi off was not independently confirmed by Claude. |
+| 3 | Latency vs ffplay | Film a stopwatch (or a fast blinking LED) with the aircraft camera; phone-record the Mac screen and the stopwatch together; repeat with the reference ffplay command | App ≈ ffplay (difference within one frame or so); record ms from the slow-motion video | **PASS, with a caveat** [M]: app stable at 133 ms (screen-capture method, see below). The reference ffplay command drifts from about 833 ms to 3.8 s within 6 s, because it assumes 25 fps on a 60 fps stream. |
+| 4 | Latency vs Pi HDMI | Same method with the Pi's HDMI display in the shot | Record difference in ms | **PASS** [M]: the app is 0–34 ms (0–2 display frames, median about 17 ms) behind the Pi HDMI output, from 7 phone photos. [Q]: user saw "almost identical latency". |
+| 5 | Sustained stability | 15 min live | No growth in stale frames/s beyond display cadence, queue depth near 0, no overflow, memory flat | **PASS** [M] (fullscreen, 897 s): Live for the whole run, 0 interruptions, 0 decoder resets, 0 queue overflow. Rendered fps steady at 53.3, 52.9 and 53.1 per 5-minute third, so the stale rate does not grow. Memory flat at 138–139 MB. |
+| 6 | CPU and memory | Activity Monitor (or `top -pid <pid>`) during 5 | Record % CPU and memory. Expect a low single-digit CPU share with hardware decode | **Measured, above expectation** [M]: `top` every 10 s, 89 samples, fullscreen. CPU **23.4% on average (max 26%) of one core**; memory 138–139 MB, flat. The breakdown (Flutter compositing at Retina fullscreen vs. receive/decode threads) is not yet profiled. |
+| 7 | Hardware decoder | Diagnostics "Hardware decode" | "Yes (VideoToolbox GPU buffers)" from frame format | **PASS** [M] run 1: `hardware_decoding=true` for every picture (the frame format is VideoToolbox), avg decode 3.3–4.8 ms. |
+| 8 | Fullscreen | `F` / button, 2 min | Smooth, rendered fps unchanged | **PASS (functional)** [M]: 15 min fullscreen at 1920×1080 with hardware decode. Rendered fps averaged 53.1 against 59.8 decoded. [Q] User: "looks really smooth", but with **very brief black flashes** (a fraction of a second). |
+| 9 | Ethernet unplug/replug | Unplug the USB-C Ethernet adapter 10 s, replug | "Signal lost" within ~0.5 s, no frozen frame, video resumes by itself | **PASS** (run 2, fixed build). [Q] User: recovery works. [M] Interrupted at 113 s, Live again at 128 s (about 15 s outage including adapter re-enumeration), 1 decoder reset, no app restart. |
+| 10 | Pi reboot | Reboot Pi from its UI or power cycle as the user normally does | "Signal lost", then automatic resume | **PASS** (run 1, unplanned). [Q] The Pi stopped showing live video on both the stream and its HDMI output, so the user restarted the Pi. [M] App went Interrupted at about 201 s and resumed automatically at about 343 s with 1 decoder reset and no app restart. |
+| 11 | Aircraft video interruption | Power-cycle the air unit (bench, props off) | "Signal lost" or "Receiving, no picture" then resume | **PASS** (run 2). [Q] User restarted the drone; recovery works. [M] Interrupted at 170 s, Live again at 188 s (about 18 s, mostly air unit boot and link), 1 decoder reset. A further 5 s interruption at 193 s preceded the user's Stop at 198 s; its cause is not recorded. |
+| 12 | Repeated Start/Stop | 20× Space | Always returns to Live, no error, port released | **PARTIAL** [M]: about 13 Start/Stop cycles by mouse, each Waiting → Receiving (until keyframe) → Live, 0 errors. **Bug [Q]: the Space shortcut did not work** (not yet investigated). |
+| 13 | App restart | Quit (⌘Q) and relaunch | Port setting kept, Start works | **PARTIAL**: quit and relaunch OK [M]. Port persistence and Start after relaunch were not confirmed; the user skipped them. |
+| 14 | Cleanup | After Stop: `lsof -nP -iUDP:3000` | No socket held; CPU near idle | **PASS** [M]: after ⌘Q, no process remained and UDP 3000 was free. After Stop in run 1: 0.0% CPU. |
 
 **Also capture during check 1** (it informs open questions in ADR-0001):
 - B-frames or not, and the datagram pattern. Record the first ~3 s to a private local file while the **app is stopped**: `ffmpeg -f h264 -i udp://0.0.0.0:3000 -t 3 -c copy captures/<date>/cosmo.h264`. Then run `ffprobe -show_frames` on it locally. **Do not commit it.**
 - Colour against ffplay (the BT.601 vs BT.709 question).
+
+## Run 1 measurements (2026-12-08, Release build, real Cosmostreamer)
+
+All values are [M] unless marked otherwise. Times are seconds since app launch.
+
+| Item | Value |
+|---|---|
+| Start → Live | Start pressed at about 68 s, Live at about 70 s |
+| Stream | H.264 1920×1080, about 5.4–7.9 Mbit/s (1 s windows), about 120–130 datagrams/s |
+| Frame rate, segment A (70–201 s) | Decoded about 50 fps steady, rendered about 50 fps (≈ decoded) |
+| Frame rate, segment B (after resume, 343–420 s) | Decoded about 60 fps, rendered 58–60 fps |
+| Startup catch-up | The first second decoded 92 pictures (a burst from the sender). 91 were dropped as stale, so no latency built up. Stale drops in steady state: about 0.1 per second. |
+| Avg decode time | 3.3 ms at start, settling at 4.7 ms (cumulative average) |
+| Decode errors | 15 in the first second, +22 at about 154 s (frame rate dipped to 28 fps for 1 s, then recovered). FFmpeg concealed them; playback continued. |
+| Queue overflow | 0 |
+| Interruption | No data from about 201 s to 343 s (about 142 s). State went to Interrupted (Signal lost), then **recovered automatically** at about 343 s with 1 decoder reset and no restart. Cause [Q]: Cosmostreamer stopped producing live video (no video on its HDMI output either), and the user restarted the Pi. This was a source-side problem, not caused by the app. |
+| Process at end (idle after Stop) | RSS 146 MB, 0.0% CPU |
+
+**Offline segment (717–807 s) [M]:** decoded 59.9 fps on average and rendered 54.9 fps on average. 479 stale pictures were dropped in 89 s, about 5 per second, which is more than the synthetic test (about 1–2 per second). The display is likely 60 Hz and the stream about 60 fps without vsync alignment, so some drops are expected. Re-check during the sustained and fullscreen runs (checks 5 and 8) before drawing conclusions.
+
+**Open questions from run 1:**
+- Why about 50 fps before the Pi restart and about 60 fps after? The app doesn't change the stream, so the sender's frame rate changed (the Pi/goggles USB session may have restarted in a different mode). Watch for this in later runs; nothing to change in the app.
+- The Pi lost its live feed on its own once (on both HDMI and stream). That is outside the app; note it if it happens again.
+
+## Latency measurement method (used for checks 3 and 4)
+
+[M] A screen-capture method with no slow-motion video:
+- A local web page shows a millisecond timer (`performance.now`, redrawn every display frame) on the left half of the Mac screen. The player under test is on the right half.
+- The aircraft camera films the timer on the Mac screen.
+- `screencapture` grabs both halves in one composited frame. The latency is the timer value minus the timer value visible inside the video.
+- **What this covers:** Mac display panel (timer) → O4 Pro camera and encoder → radio → Goggles 2 → USB → Pi/Cosmostreamer → Ethernet → player receive and decode → macOS compositor.
+- **What it excludes:** the final panel scan-out of the video. That stage is identical for both players.
+- **Resolution:** the timer advances only once per display refresh (about 16.7 ms at 60 Hz), so single readings are quantised to that. Blurred digits, where the camera exposure straddled two timer values, are read as the earlier value.
+
+### Check 3a: FPV Spectator (Release, run 1, 2026-12-08 19:50 WIB)
+
+| Shot | Real timer (s) | Timer in video (s) | Latency (ms) |
+|---|---|---|---|
+| 1 | 22.010 | 21.84x (blurred) | about 165 (blur, least reliable) |
+| 2 | 23.110 | 22.977 (blurred) | about 133 |
+| 3 | 24.209 | 24.076 | 133 |
+| 4 | 25.342 | 25.210 | 132 |
+| 5 | 26.443 | 26.310 | 133 |
+| 6 | 27.576 | 27.443 | 133 |
+| 7 | 28.676 | 28.543 | 133 |
+| 8 | 29.776 | 29.64x (blurred) | about 130–135 |
+| 9 | 30.910 | 30.775 | 135 |
+| 10 | 32.009 | 31.87x (blurred) | about 130–135 |
+
+**Result [M]:** median **133 ms** end to end from the Mac screen to the macOS compositor. 7 of the 8 clearly readable shots are 132–135 ms, so this is stable. That is about 8 display frames at 60 Hz. The 10 raw screenshots are kept locally in `captures/20261208-hw2b/lat-app/` and are not committed.
+
+### Check 3b: reference ffplay command (same setup, 2026-12-08 19:52 WIB)
+
+The exact reference command was used, plus window placement only (`-left/-top/-x/-y/-window_title`).
+
+**Finding [M]: with the current stream, the reference ffplay command does not stay live. Its latency grows without bound.**
+- The ffplay log says `Stream #0: not enough frames to estimate rate` and `Video: h264, 25 fps`. With `-probesize 32 -analyzeduration 0` it assumes 25 fps.
+- The stream actually arrives at about 60 fps (app diagnostics: 59–60 fps decoded since the Pi restart).
+- So ffplay presents at 25 fps while frames arrive at about 60 fps. Its video queue (`vq`) grew from 0 to 21.6 MB in 47 s, and `-framedrop` never triggers.
+- Run 3b-1, 47 s after start: ffplay still showed scenes several seconds old. The timer wasn't visible yet, so no number could be read.
+- Run 3b-2, measured right after start (8 shots, 0.7 s apart, from about 1.2 s after launch):
+
+| Shot | Real timer (s) | Timer in ffplay video (s) | Latency (ms) |
+|---|---|---|---|
+| 1 | 42.208 | 41.375 | 833 |
+| 2 | 42.941 | 41.674 | 1267 |
+| 3 | 43.675 | 41.975 | 1700 |
+| 4 | 44.407 | 42.275 | 2132 |
+| 5 | 45.108 | 42.575 | 2533 |
+| 6 | 45.841 | 42.875 | 2966 |
+| 7 | 46.575 | 43.175 | 3400 |
+| 8 | 47.274 | 43.475 | 3799 |
+
+The ffplay video timeline advances 0.300 s per 0.73 s of real time, a 0.41× rate. That is 25/60 = 0.42, consistent with 25 fps presentation of a 60 fps stream.
+
+**Conclusion for check 3: PASS with a caveat [M].**
+- FPV Spectator holds a stable **133 ms** latency.
+- The reference ffplay command starts at about **0.8 s** or more and drifts by about +0.6 s per second.
+- The earlier qualitative "ffplay ≈ Pi HDMI" observation probably held only for a short view, or for a stream rate closer to 25 fps. That was not verified.
+- A fair "best-case ffplay" baseline would need a changed command (for example forcing the input frame rate). That is not done, because it would no longer be the reference.
+- The Pi HDMI comparison (check 4) is the better baseline.
+
+### Check 4: FPV Spectator vs Pi/Cosmostreamer HDMI (2026-12-08 19:56 WIB)
+
+**Method [M]:**
+- The HDMI monitor sat above the Mac. The aircraft camera filmed the Safari timer on the Mac.
+- The user took 7 phone photos, each showing three things: the real timer (Mac), the timer in the Pi HDMI output, and the timer in FPV Spectator.
+- The photos include each display's own panel latency. The external monitor's input lag is unknown and is included in the HDMI number.
+- The phone camera often captured two timer values blended. Where a value is ambiguous, the table shows a range.
+- The photos stay in the user's Photos library and were not copied into the repo.
+
+| Photo | Real timer (s) | HDMI shows (s) | App shows (s) | HDMI latency (ms) | App latency (ms) | App − HDMI (ms) |
+|---|---|---|---|---|---|---|
+| 1 | 89.007 | 88.874 | 88.840 | 133 | 167 | +34 |
+| 2 | 90.574 / 90.607 | 90.474 | 90.440 | 100–133 | 134–167 | +34 |
+| 3 | 91.907 | 91.774 | 91.774 | 133 | 133 | 0 |
+| 4 | 93.474 / 93.507 | 93.373 / 93.40x | 93.340 / 93.373 | about 100–133 | about 100–167 | 0 to +33 |
+| 5 | 94.007 / 94.040 | 93.906 | 93.906 | 100–134 | 100–134 | 0 |
+| 6 | 94.773 | 94.673 / 94.64x | 94.640 / 94.673 | 100–133 | 100–133 | 0 to +33 |
+| 7 | 95.97x / 96.007 | 95.873 / 95.903 | 95.840 / 95.873 | about 100–134 | about 134–167 | about +30 |
+
+**Result [M]:** FPV Spectator shows the same frame as the Pi HDMI output, or is up to **2 display frames (0–34 ms) behind**. The typical difference is about 0–1 frame (median about 17 ms).
+- Both paths are about 100–167 ms glass to glass in these photos.
+- This matches the screenshot measurement of 133 ms and the user's qualitative "almost identical latency" [Q].
+- **Check 4: PASS** for "comparable to Pi HDMI". The residual 0–2 frames fit the parser's one-frame look-ahead (ADR-0001) plus the extra Ethernet/compositor hop. They are not proven to come from either.
+
+### Checks 5, 6 and 8: sustained fullscreen run (2026-12-08 20:03–20:18 WIB)
+
+[M] From the app's status log (897 samples) and `top -pid` (89 samples, 10 s apart):
+
+| Metric | Value |
+|---|---|
+| State | Playing 897/897 s (Idle only before Start and after Stop) |
+| Decoded fps | average 59.8, minimum 41 (1 s windows) |
+| Rendered fps (frames handed to the Flutter texture) | average 53.1, minimum 32. 150 of 897 s were below 45 fps. |
+| Stale frames dropped | 6060 of 53630 decoded (11.3%, about 6.7 per second), steady over time |
+| Decode | hardware throughout, 4.9 ms average, 105 decode errors (concealed), 0 decoder resets |
+| Network | about 7.6 Mbit/s average, 651,660 datagrams, 0 queue overflow |
+| CPU (top, % of one core) | average 23.4%, max 26.0% |
+| Memory (top) | 138–139 MB steady (155 MB at the first sample) |
+
+**Interpretation, not yet verified:**
+- About 11% of decoded frames never reach the display. The newest-frame policy is working as designed, so latency doesn't build up.
+- The drop rate is higher than with the synthetic stream (about 3%). Likely contributors are arrival jitter of the real stream (frames delivered in bursts) against the 60 Hz display, and the parser releasing access units in bursts.
+- CPU use is about 23% of one core, higher than expected. Profile before changing anything.
+- No architecture change was made in this phase.
+
+### Finding: brief black flashes during playback
+
+- **[Q] Observed:** during the fullscreen run, very short black flashes appeared in otherwise smooth video. The user rated the result as "really good" for group viewing.
+- **Likely cause (verified in Flutter engine source, 3.41.2, `shell/platform/embedder/embedder_external_texture_metal.mm`; not yet confirmed on hardware by a fix):**
+  - `MarkNewFrameAvailable()` sets `last_image_ = nullptr`. The next paint then calls our `copyPixelBuffer`.
+  - Our decode thread calls `textureFrameAvailable` once per decoded picture. When two pictures arrive within one display frame, the first raster pass takes the newest picture, and a later pass can find the mailbox empty.
+  - In that case `copyPixelBuffer` returns nil, `ResolveTexture` returns null, and **nothing is painted for that frame**, so the frame shows black.
+  - This lines up with the burst arrivals behind the 11% stale drops.
+- **Candidate fix** (presenter only, no pipeline change): keep the last presented buffer and hand it out again when no newer one is pending. Release it on signal loss and on stop, so a frozen frame is still never shown as live.
+
+### Run 2: fixed build (presenter re-issues the last picture), 2026-12-08 about 20:25 WIB
+
+- **Fix:** `Presenter::take_for_display` returns the newest picture, or the last one shown when nothing newer is pending. `clear()` (on signal loss or stop) releases both. Rust tests: 30 pass, including `display_reissues_last_picture_until_cleared`.
+- **[Q] Black flashes:** gone. User watched about 1 minute fullscreen and reported "black flashes gone".
+- **[M] Run 2 frame rates:** about 58.9 fps decoded and 50.7 fps of new frames rendered on average over 83 live seconds. Re-shown frames are not counted as rendered.
+- The 15-minute sustained run was **not repeated** on the fixed build. The user judged it unnecessary, because the change only affects which buffer is handed to the display.
+
+**Not done:** colour comparison against the goggles/HDMI (BT.601 vs BT.709). The user reported no colour problem and accepted the result. Revisit only if a difference is noticed.
+
+**Known issues to fix later:**
+- The Space shortcut doesn't toggle the receiver.
+- About 11% stale drops with real stream bursts.
+- CPU about 23% of one core in fullscreen (not profiled).
