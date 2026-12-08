@@ -1,0 +1,16 @@
+[package]
+name = "fpv_core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+description = "FPV Spectator shared core: receiver sessions, acquisition, decode orchestration, diagnostics"
+build = "build.rs"
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+
+[profile.release]
+debug = 1
