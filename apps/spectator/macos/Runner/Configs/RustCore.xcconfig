@@ -12,6 +12,14 @@ FPV_FFMPEG_DIR = /opt/homebrew/opt/ffmpeg
 // libusb for the analog/HDZero receiver (development: Homebrew; see packaging.md)
 FPV_LIBUSB_DIR = /opt/homebrew/opt/libusb
 
+// Analog / HDZero receiver (Kepyur). 1 = included (default). Set
+// NOBAIR_SDR = 0 in RustCore.local.xcconfig for a digital-only build that
+// needs neither the Kepyur submodules nor libusb and its build tools.
+// Exported to the "Build Rust core" script phase as an environment variable.
+NOBAIR_SDR = 1
+FPV_SDR_LDFLAGS_1 = -L$(FPV_LIBUSB_DIR)/lib -lusb-1.0 -lc++
+FPV_SDR_LDFLAGS_0 =
+
 #include? "RustCore.local.xcconfig"
 
 HEADER_SEARCH_PATHS = $(inherited) $(FPV_RUST_DIR)/include
@@ -20,7 +28,7 @@ SWIFT_OBJC_BRIDGING_HEADER = Runner/Runner-Bridging-Header.h
 // global symbols through Release dead-stripping: the fpv_receiver_* functions
 // are referenced only by Dart at runtime (@Native, resolved from the
 // process), so the linker cannot see them as used.
-OTHER_LDFLAGS = $(inherited) -Wl,-export_dynamic -force_load $(FPV_RUST_DIR)/target/release/libfpv_core.a -L$(FPV_FFMPEG_DIR)/lib -lavcodec -lavutil -L$(FPV_LIBUSB_DIR)/lib -lusb-1.0 -lc++ -framework CoreVideo -framework CoreFoundation
+OTHER_LDFLAGS = $(inherited) -Wl,-export_dynamic -force_load $(FPV_RUST_DIR)/target/release/libfpv_core.a -L$(FPV_FFMPEG_DIR)/lib -lavcodec -lavutil $(FPV_SDR_LDFLAGS_$(NOBAIR_SDR)) -framework CoreVideo -framework CoreFoundation
 
 // Apple Silicon only for now: the Rust core and development FFmpeg are
 // built for arm64. A universal build needs an x86_64 Rust target and FFmpeg.
