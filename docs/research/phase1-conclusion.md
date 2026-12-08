@@ -1,9 +1,9 @@
 # Phase 1 conclusion: direct G2 live video on macOS
 
-Date: 2026-12-07. Hardware: DJI Goggles 2 (identity `E3T ZV900 AC Jun  5 2026|10:33:04`, fw 01.13.00.00), DJI O4 Air Unit Pro (fw 01.00.07.00), MacBook Air M2, macOS 27.2.1, SIP on. Mac connected as USB host via Anker A8371 hub + Vention CTFB USB-A→C cable. Full run log: `experiment-log.md`. Raw data: `captures/20261207-110611/` (local, gitignored).
+Date: 2026-12-07. Hardware: DJI Goggles 2 (identity `E3T ZV900 AC Jun  5 2026|10:33:04`, fw 01.13.00.00), DJI O4 Air Unit Pro (fw 01.00.07.00), MacBook Air M2, macOS 27.2.1, SIP on. Mac connected as USB host via Anker A8371 hub + Vention CTFB USB-A→C cable. The Phase 1 tooling (`research/dji/`), run log, source index and detailed reports were removed on 2026-12-08 once Phase 1 was closed. They remain in git history: `git show 402bad7:docs/research/experiment-log.md`, etc. The raw captures were deleted.
 
 ## Result
-> Phase 1B corrections apply (see `phase1b-analysis.md` §12).
+> Phase 1B corrections are already applied below.
 
 **Inconclusive at evidence level L2** *(corrected from "documented negative")*. With stock firmware, stock macOS and no extra hardware, we could not get live aircraft video out of the Goggles 2 into the Mac. No video-like byte was seen on any interface in any run. *(corrected)* Several documented variants were not tested: an app version matching fw 01.13, a video subscription (`00/99 camcap_common`), and the RNDIS/UDP 9003 path. It is not a proof that no mechanism exists.
 
@@ -39,4 +39,6 @@ On the phone path, video is not a DUML message. It is a separate LogicLink strea
 ## Options that need a scope decision (not started)
 1. **Cosmostreamer → network → Mac** (hardware already owned): the fastest route to group viewing. The future app design already lists it as an optional source. Not a direct USB path.
 2. **USB-gadget bridge** (e.g. Pi Zero 2 W in AOA mode forwarding H.264 to the Mac): proven upstream for G2 + O3 only. O4 Pro would need its own validation.
-3. Stop Phase 1 here and keep the control tooling for later.
+3. Stop Phase 1 here.
+
+**Decision:** option 1 was taken (Phase 2, Cosmostreamer over Ethernet, validated 2026-12-08). Phase 1 is closed and its tooling removed.

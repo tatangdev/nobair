@@ -44,7 +44,7 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 - **Two-source app + analog/HDZero receiver:** implemented 2026-12-08. The analog side is not yet validated on hardware: it waits for the Archer T4U v3.
 - Do not begin Phase 3 (Windows), 4 (analog/Kepyur/T4U) or 5 (Linux/mobile/other receivers) without the user.
 
-**Phase 1 (direct Goggles 2 USB) is PARKED at L2.** Registration and heartbeats worked, version → `e3`, and no video. Do **not** reopen it or repeat its experiments. Its research, tooling (`research/dji/`), tests, docs (`docs/research/`) and local captures must be preserved.
+**Phase 1 (direct Goggles 2 USB) is CLOSED at L2.** Registration and heartbeats worked, version → `e3`, and no video. Do **not** reopen it or repeat its experiments. Its tooling and detailed docs were removed on 2026-12-08 (user decision). `docs/research/phase1-conclusion.md` keeps the result; the rest is in git history (commit `402bad7`).
 
 **Out of scope now:**
 
@@ -83,10 +83,9 @@ rust/                    fpv_core: src/{api,config,diagnostics,ffi,receivers,sdr
 native/sdr/              Kepyur build wrapper for macOS + C bridge (fpv_sdr)
 third_party/kepyur/      pinned submodule (GPL-2.0): analog/HDZero receiver, wifi-sdr, devourer
 docs/architecture/       ADRs, packaging/licensing, hardware validation plan
-docs/research/           Phase 1 DJI research (historical, preserved)
+docs/research/           Phase 1 conclusion (historical)
 docs/prompts/            kickoff prompts
-research/dji/            Phase 1 Python probes and tests (preserved)
-scripts/                 build-rust-core.sh, capture_usb_state.sh
+scripts/                 build-rust-core.sh
 ```
 
 Only create paths needed by the current work. One repo, no submodules, no microservices, no DI frameworks, no speculative abstractions.
@@ -99,7 +98,6 @@ Only create paths needed by the current work. One repo, no submodules, no micros
 - **Kepyur build prerequisites:**
   - submodules: see ADR-0003;
   - Homebrew `cmake ninja pkgconf libusb mipsel-linux-gnu-binutils`.
-- DJI research: `cd research/dji && PYTHONPATH=.:tests .venv/bin/python -m unittest discover -s tests`.
 - **FFmpeg:** Homebrew FFmpeg is **development-only** (GPL build, absolute install names). Shipping needs a bundled minimal LGPL build (`docs/architecture/packaging.md`). Don't rely on Homebrew paths at runtime in anything distributed.
 - **Tests** must not need Cosmostreamer, goggles, a drone or internet unless they are marked as hardware tests. Use the synthetic fixtures in `rust/tests/fixtures/` and localhost UDP.
 
@@ -111,7 +109,7 @@ Adopted from Mornye's CONTRIBUTING.md ("Code and Commit Style", read 2026-12-08)
 - Prefer small functions and explicit error handling at platform boundaries (C ABI, FFI, Swift/Dart channels).
 - Commit messages use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): short imperative summary`, lowercase, no trailing period.
   - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `chore`, `perf`.
-  - Scopes follow the area: `core` (rust/), `app` (apps/spectator), `macos`, `research`, `docs`, `build`.
+  - Scopes follow the area: `core` (rust/), `app` (apps/spectator), `macos`, `docs`, `build`.
   - Examples: `feat(core): add udp receiver session`, `fix(macos): keep dart ffi symbols in release`, `docs(architecture): add media pipeline adr`.
 - One logical change per commit where practical.
 

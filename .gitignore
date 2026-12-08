@@ -4,7 +4,6 @@
 # Python virtual environments and caches
 .venv/
 venv/
-research/dji/.venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -12,8 +11,6 @@ __pycache__/
 
 # Raw hardware captures, logs and baselines (may contain serials/private footage)
 captures/
-research/dji/captures/
-research/dji/local/
 *.h264
 *.h265
 *.pcap
