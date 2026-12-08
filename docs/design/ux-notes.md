@@ -34,6 +34,32 @@ Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtK
 - **Overlays on video:** one recipe, black at 55–60 % with a 1 px strong border and radius 6.
 - **Sheets:** Tune manually and Settings open full-window, with a ‹ back link.
 
+## Motion (from the local "Interactions Guide", 2026-12-08)
+
+Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is gitignored and is reference only.
+
+- **Curves:**
+  - ease-out (.32, .72, 0, 1) for anything that moves;
+  - spring (.34, 1.36, .64, 1) for things that land (toggle thumb);
+  - ease-in (.4, 0, 1, 1) for exits only;
+  - plain `ease` for colour and opacity: colour never bounces.
+- **Durations:** press 120, colour 200, exit 220, release 450, enter 500, open 550, sheet 450, move 620, glide 380, stagger 35 ms (capped at 8 items).
+- **Press:** buttons and segments .96, cards and cells .98, list rows .985, icon buttons .92. Press is instant and release is soft.
+- **Segmented controls:** one light thumb glides 450 ms.
+- **Lists:** one hover highlight glides between rows (Channels, Settings navigation). Rows never paint their own hover.
+- **Panels:**
+  - Sources and Channels slide in from the right (550 / 320 ms) and stay mounted until they have left.
+  - The backdrop fades 250 / 220 ms.
+  - Tune manually and Settings rise 24 px and fade (450 / 220 ms). Settings pages slide 12 px in.
+- **Entrances:** channel rows, source cards, grid rows, settings rows and first-run cards rise 10–14 px and fade, staggered. They replay only when the set changes (stable keys).
+- **Tiles:**
+  - state messages rise and fade (500 / 220 ms);
+  - dimming, borders and hover controls fade 200 ms;
+  - hazard stripes fade in;
+  - layouts glide between Single, Side by side and PiP (620 ms).
+- **Port field error:** one 400 ms shake.
+- **Reduce Motion** (macOS Accessibility): every duration is zero, entrances end fully visible, and panels close at once.
+
 ## Screens
 
 | #   | Screen                                                                                              |

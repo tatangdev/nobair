@@ -6,6 +6,7 @@ import '../sdr/sdr_models.dart';
 import '../state/sdr_session.dart';
 import '../state/settings.dart';
 import '../state/ui_state.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -43,15 +44,8 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                     padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.chevron_left,
-                          size: 20,
-                          color: C.text2,
-                        ),
-                        Text(
-                          'Back to video',
-                          style: T.body.copyWith(color: C.text2),
-                        ),
+                        const Icon(Icons.chevron_left, size: 20, color: C.text2),
+                        Text('Back to video', style: T.body.copyWith(color: C.text2)),
                       ],
                     ),
                   ),
@@ -60,32 +54,33 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                   padding: EdgeInsets.only(left: 4, bottom: 12),
                   child: Text('Settings', style: T.section),
                 ),
-                for (final (p, label) in const [
-                  (_Page.video, 'Video & display'),
-                  (_Page.dji, 'DJI · Cosmostreamer'),
-                  (_Page.sdr, 'Analog / HDZero'),
-                  (_Page.about, 'About'),
-                ])
-                  Material(
-                    color: _page == p ? C.raised : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => setState(() => _page = p),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        child: Text(
-                          label,
-                          style: _page == p
-                              ? T.bodyEm
-                              : T.body.copyWith(color: C.text2),
+                // One highlight glides to the selected (or hovered) page.
+                GlideList(
+                  selected: _Page.values.indexOf(_page),
+                  color: C.raised,
+                  children: [
+                    for (final (p, label) in const [
+                      (_Page.video, 'Video & display'),
+                      (_Page.dji, 'DJI · Cosmostreamer'),
+                      (_Page.sdr, 'Analog / HDZero'),
+                      (_Page.about, 'About'),
+                    ])
+                      Pressable(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _page = p),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: AnimatedDefaultTextStyle(
+                              duration: md(context, Dur.colour),
+                              style: _page == p ? T.bodyEm : T.body.copyWith(color: C.text2),
+                              child: Text(label),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -94,7 +89,14 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
               padding: const EdgeInsets.fromLTRB(40, 32, 48, 32),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 900),
-                child: _content(),
+                // Page switch: the body slides 12 px in from the right and fades (400 ms).
+                child: Rise(
+                  key: ValueKey(_page),
+                  dy: 0,
+                  fromScale: 1,
+                  duration: const Duration(milliseconds: 400),
+                  child: _SlideIn(child: _content()),
+                ),
               ),
             ),
           ),
@@ -124,17 +126,12 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
             ),
             _Row(
               title: 'Show link readout on video',
-              desc:
-                  'Channel · frequency, signal on antennas A and B, fps and latency (analog / HDZero).',
-              control: AppToggle(
-                value: s.showReadout,
-                onChanged: n.setShowReadout,
-              ),
+              desc: 'Channel · frequency, signal on antennas A and B, fps and latency (analog / HDZero).',
+              control: AppToggle(value: s.showReadout, onChanged: n.setShowReadout),
             ),
             _Row(
               title: 'Default layout with two sources',
-              desc:
-                  'Side by side shows both equally. PiP puts the main feed large with the other inset. ⇄ swaps them.',
+              desc: 'Side by side shows both equally. PiP puts the main feed large with the other inset. ⇄ swaps them.',
               control: Segmented<LayoutMode>(
                 options: const {
                   LayoutMode.sideBySide: 'Side by side',
@@ -158,8 +155,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                   'VideoToolbox decodes on the GPU and hands frames to the screen without copies. Turn off only to compare.',
               control: AppToggle(
                 value: s.receiver.preferHardware,
-                onChanged: (v) =>
-                    n.setReceiver(s.receiver.copyWith(preferHardware: v)),
+                onChanged: (v) => n.setReceiver(s.receiver.copyWith(preferHardware: v)),
               ),
             ),
             _Note('UDP port, listen address and sender filter are in Sources.'),
@@ -175,8 +171,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
             _Row(
               title: 'Colour filter',
               cpu: true,
-              desc:
-                  'Fewer rainbow fringes on fine detail and OSD text. Uses more CPU. Takes effect on the next tune.',
+              desc: 'Fewer rainbow fringes on fine detail and OSD text. Uses more CPU. Takes effect on the next tune.',
               control: AppToggle(
                 value: sdr.colourFilter,
                 onChanged: (v) => set(sdr.copyWith(colourFilter: v)),
@@ -188,11 +183,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
               desc:
                   'Combine adds both antennas (A and B): the steadiest picture through fades, more CPU. Best receives on the better antenna alone: less CPU. One uses antenna A.',
               control: Segmented<Diversity>(
-                options: const {
-                  Diversity.combine: 'Combine',
-                  Diversity.best: 'Best',
-                  Diversity.one: 'One',
-                },
+                options: const {Diversity.combine: 'Combine', Diversity.best: 'Best', Diversity.one: 'One'},
                 selected: sdr.diversity,
                 onSelect: (d) => set(sdr.copyWith(diversity: d)),
               ),
@@ -207,9 +198,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                 onSelect: (f) => set(sdr.copyWith(hdzFormat: f)),
               ),
             ),
-            _Note(
-              'If the readout shows dropped frames, turn the More CPU options off first.',
-            ),
+            _Note('If the readout shows dropped frames, turn the More CPU options off first.'),
           ],
         );
       case _Page.about:
@@ -217,9 +206,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
           title: 'About',
           subtitle: 'Nobair · GPL-2.0-or-later',
           rows: [
-            _Note(
-              'Spectator display for group FPV flying. Never use it as the pilot\'s flight display.',
-            ),
+            _Note('Spectator display for group FPV flying. Never use it as the pilot\'s flight display.'),
             _Note(
               'Analog / HDZero receiver: Kepyur (github.com/gilankpam/kepyur, GPL-2.0), built on wifi-sdr and devourer. '
               'DJI decoding: FFmpeg (LGPL) with VideoToolbox.',
@@ -232,11 +219,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({
-    required this.title,
-    required this.subtitle,
-    required this.rows,
-  });
+  const _Section({required this.title, required this.subtitle, required this.rows});
   final String title;
   final String subtitle;
   final List<Widget> rows;
@@ -248,18 +231,13 @@ class _Section extends StatelessWidget {
       const SizedBox(height: 4),
       Text(subtitle, style: T.body.copyWith(color: C.text2)),
       const SizedBox(height: 8),
-      ...rows,
+      for (final (i, r) in rows.indexed) Rise(dy: 10, delay: staggerFor(i), child: r),
     ],
   );
 }
 
 class _Row extends StatelessWidget {
-  const _Row({
-    required this.title,
-    required this.desc,
-    required this.control,
-    this.cpu = false,
-  });
+  const _Row({required this.title, required this.desc, required this.control, this.cpu = false});
   final String title;
   final String desc;
   final Widget control;
@@ -301,5 +279,19 @@ class _Note extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 14),
     child: Text(text, style: T.caption.copyWith(color: C.text3)),
+  );
+}
+
+/// Horizontal part of the page-switch entrance (12 px from the right).
+class _SlideIn extends StatelessWidget {
+  const _SlideIn({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: reducedMotion(context) ? 0 : 12, end: 0),
+    duration: md(context, const Duration(milliseconds: 400)),
+    curve: Ease.out,
+    builder: (_, dx, c) => Transform.translate(offset: Offset(dx, 0), child: c),
+    child: child,
   );
 }

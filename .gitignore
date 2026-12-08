@@ -33,3 +33,6 @@ rust/target/
 
 # Local developer overrides (e.g. FPV_FFMPEG_DIR)
 apps/spectator/macos/Runner/Configs/RustCore.local.xcconfig
+
+# Local design reference (not ours to commit)
+Interactions Guide/

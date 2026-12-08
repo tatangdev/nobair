@@ -37,6 +37,14 @@ Future<void> settle(WidgetTester t, ProviderContainer c) async {
   c.read(sdrProvider.notifier).refresh();
   await t.pump();
   await t.pump(); // texture ids resolve asynchronously
+  await t.pump(const Duration(seconds: 1)); // let transitions finish
+}
+
+/// Open a panel and let its slide/rise finish.
+Future<void> openPanel(WidgetTester t, ProviderContainer c, Panel p) async {
+  c.read(panelProvider.notifier).open(p);
+  await t.pump();
+  await t.pump(const Duration(seconds: 1));
 }
 
 Future<void> stopAll(WidgetTester t, ProviderContainer c) async {
@@ -52,6 +60,7 @@ void main() {
     expect(find.byKey(const ValueKey('start-dji')), findsOneWidget);
     expect(find.byKey(const ValueKey('start-sdr')), findsOneWidget);
     expect(find.byType(Texture), findsNothing);
+    await t.pump(const Duration(seconds: 1));
   });
 
   testWidgets('starting DJI shows a waiting tile, not live', (t) async {
@@ -89,8 +98,8 @@ void main() {
     await settle(t, c);
     expect(find.byKey(const ValueKey('pill-lost')), findsOneWidget);
     expect(find.byKey(const ValueKey('tile-title-dji')), findsOneWidget);
-    final op = t.widget<Opacity>(
-      find.ancestor(of: find.byKey(const ValueKey('texture-dji')), matching: find.byType(Opacity)).first,
+    final op = t.widget<AnimatedOpacity>(
+      find.ancestor(of: find.byKey(const ValueKey('texture-dji')), matching: find.byType(AnimatedOpacity)).first,
     );
     expect(op.opacity, closeTo(0.35, 1e-9));
     await stopAll(t, c);
@@ -102,6 +111,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('start-dji')));
     await t.pump();
     expect(find.textContaining('already in use'), findsWidgets);
+    await t.pump(const Duration(seconds: 1));
   });
 
   testWidgets('channels panel lists pilots and tuning one watches it', (t) async {
@@ -115,14 +125,13 @@ void main() {
     final c = await pump(t, FakeBackend(), sdr: sdr);
     c.read(sdrProvider.notifier).start();
     await settle(t, c);
-    c.read(panelProvider.notifier).open(Panel.channels);
-    await t.pump();
+    await openPanel(t, c, Panel.channels);
     expect(find.byKey(const ValueKey('channels-panel')), findsOneWidget);
     expect(find.text('R2 · 5695 MHz'), findsOneWidget);
     expect(find.text('HDZero'), findsWidgets);
     expect(find.text('PAL'), findsOneWidget);
     await t.tap(find.text('R2 · 5695 MHz'));
-    await t.pump();
+    await t.pump(const Duration(seconds: 1));
     expect(sdr.calls, contains('watch:5695:hdzero'));
     expect(c.read(panelProvider), Panel.none);
     await stopAll(t, c);
@@ -133,10 +142,9 @@ void main() {
     final c = await pump(t, FakeBackend(), sdr: sdr);
     c.read(sdrProvider.notifier).start();
     await settle(t, c);
-    c.read(panelProvider.notifier).open(Panel.tune);
-    await t.pump();
+    await openPanel(t, c, Panel.tune);
     await t.tap(find.text('HDZero').first);
-    await t.pump();
+    await t.pump(const Duration(seconds: 1));
     final e1 = t.widget<InkWell>(find.byKey(const ValueKey('cell-E1')));
     expect(e1.onTap, isNull);
     await t.tap(find.byKey(const ValueKey('cell-F2')));
@@ -180,12 +188,11 @@ void main() {
     final c = await pump(t, FakeBackend(), sdr: sdr);
     c.read(sdrProvider.notifier).start();
     await settle(t, c);
-    c.read(panelProvider.notifier).open(Panel.settings);
-    await t.pump();
+    await openPanel(t, c, Panel.settings);
     await t.tap(find.text('Analog / HDZero').last);
-    await t.pump();
+    await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Best'));
-    await t.pump();
+    await t.pump(const Duration(seconds: 1));
     expect(c.read(settingsProvider).sdr.diversity, Diversity.best);
     expect(sdr.calls, contains('configure:best'));
     await stopAll(t, c);

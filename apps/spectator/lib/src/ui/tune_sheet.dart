@@ -7,6 +7,7 @@ import '../sdr/sdr_models.dart';
 import '../state/sdr_session.dart';
 import '../state/settings.dart';
 import '../state/ui_state.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -120,31 +121,35 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        for (final b in bandOrder)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 34,
-                                  child: Text(b, style: T.monoStrong.copyWith(color: C.text2, fontSize: 15)),
-                                ),
-                                for (final c in band(b))
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                                      child: _Cell(
-                                        channel: c,
-                                        enabled: c.supports(system),
-                                        selected:
-                                            current != null &&
-                                            current.system == system &&
-                                            (current.mhz - c.mhz).abs() < 0.5,
-                                        onTap: () => tune(ChannelRef(c.mhz.toDouble(), system)),
+                        for (final (i, b) in bandOrder.indexed)
+                          Rise(
+                            delay: staggerFor(i),
+                            dy: 10,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 34,
+                                    child: Text(b, style: T.monoStrong.copyWith(color: C.text2, fontSize: 15)),
+                                  ),
+                                  for (final c in band(b))
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                                        child: _Cell(
+                                          channel: c,
+                                          enabled: c.supports(system),
+                                          selected:
+                                              current != null &&
+                                              current.system == system &&
+                                              (current.mhz - c.mhz).abs() < 0.5,
+                                          onTap: () => tune(ChannelRef(c.mhz.toDouble(), system)),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                       ],
@@ -173,27 +178,33 @@ class _Cell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? C.onAccent : (enabled ? C.text : C.text3);
-    return Opacity(
-      opacity: enabled ? 1 : 0.55,
-      child: Material(
-        color: selected ? C.accent : C.raised,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: selected ? C.accent : C.border),
-        ),
-        child: InkWell(
-          key: ValueKey('cell-${channel.name}'),
-          borderRadius: BorderRadius.circular(8),
-          onTap: enabled ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(channel.name, style: T.monoStrong.copyWith(color: fg)),
-                const SizedBox(height: 2),
-                Text('${channel.mhz} MHz', style: T.monoValue.copyWith(color: selected ? C.onAccent : C.text3)),
-              ],
+    return Pressable(
+      scale: PressScale.card,
+      enabled: enabled,
+      child: AnimatedOpacity(
+        opacity: enabled ? 1 : 0.55,
+        duration: md(context, Dur.colour),
+        child: Material(
+          color: selected ? C.accent : C.raised,
+          animationDuration: md(context, Dur.colour),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: selected ? C.accent : C.border),
+          ),
+          child: InkWell(
+            key: ValueKey('cell-${channel.name}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: enabled ? onTap : null,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(channel.name, style: T.monoStrong.copyWith(color: fg)),
+                  const SizedBox(height: 2),
+                  Text('${channel.mhz} MHz', style: T.monoValue.copyWith(color: selected ? C.onAccent : C.text3)),
+                ],
+              ),
             ),
           ),
         ),

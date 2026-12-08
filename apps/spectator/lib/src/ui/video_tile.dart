@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/settings.dart';
 import '../state/tiles.dart';
 import '../state/video.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -66,8 +67,10 @@ class _VideoTileState extends ConsumerState<VideoTile> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: Container(
+      child: AnimatedContainer(
         key: ValueKey('tile-${v.source.name}'),
+        duration: md(context, Dur.colour),
+        curve: Ease.colour,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: C.canvas, borderRadius: BorderRadius.circular(R.card), border: border),
         child: Stack(
@@ -77,8 +80,10 @@ class _VideoTileState extends ConsumerState<VideoTile> {
               Center(
                 child: AspectRatio(
                   aspectRatio: aspect,
-                  child: Opacity(
+                  child: AnimatedOpacity(
                     opacity: v.dimVideo ? 0.35 : 1,
+                    duration: md(context, Dur.colour),
+                    curve: Ease.colour,
                     child: Texture(
                       key: ValueKey('texture-${v.source.name}'),
                       textureId: textureId,
@@ -87,11 +92,35 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                   ),
                 ),
               ),
-            if (weak) const IgnorePointer(child: CustomPaint(painter: _HazardStripes())),
-            if (v.title != null && !(v.state == TileState.live || weak))
-              Center(
-                child: _Message(view: v, compact: widget.compact, small: small, onStart: widget.onStart),
+            IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: weak ? 1 : 0,
+                duration: md(context, weak ? const Duration(milliseconds: 250) : Dur.exit),
+                curve: Ease.colour,
+                child: const CustomPaint(painter: _HazardStripes(), size: Size.infinite),
               ),
+            ),
+            Center(
+              child: AnimatedSwitcher(
+                duration: md(context, Dur.enter),
+                reverseDuration: md(context, Dur.exit),
+                switchInCurve: Ease.out,
+                switchOutCurve: Ease.inn,
+                transitionBuilder: (child, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(
+                    position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(a),
+                    child: child,
+                  ),
+                ),
+                child: v.title != null && !(v.state == TileState.live || weak)
+                    ? KeyedSubtree(
+                        key: ValueKey('msg-${v.state.name}-${v.title}'),
+                        child: _Message(view: v, compact: widget.compact, small: small, onStart: widget.onStart),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('msg-none')),
+              ),
+            ),
             Positioned(
               left: 14,
               top: 14,
@@ -111,7 +140,8 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 top: 14,
                 child: AnimatedOpacity(
                   opacity: _hover ? 1 : 0,
-                  duration: const Duration(milliseconds: 150),
+                  duration: md(context, _hover ? Dur.colour : Dur.exit),
+                  curve: Ease.colour,
                   child: Row(
                     children: [
                       if (widget.onDiagnostics != null)

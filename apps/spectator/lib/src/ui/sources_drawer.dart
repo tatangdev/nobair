@@ -11,6 +11,7 @@ import '../state/settings.dart';
 import '../state/tiles.dart';
 import '../state/ui_state.dart';
 import 'format.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -46,9 +47,9 @@ class SourcesDrawer extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               children: [
-                const _DjiCard(),
+                const Rise(dy: 10, child: _DjiCard()),
                 const SizedBox(height: 12),
-                const _SdrCard(),
+                Rise(dy: 10, delay: staggerFor(1), child: const _SdrCard()),
                 const SizedBox(height: 16),
                 Text(
                   'Settings are saved on this Mac. Nobair never changes your network, firewall or Pi.',
@@ -154,11 +155,7 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
   Widget build(BuildContext context) {
     final v = ref.watch(sessionProvider);
     final s = ref.watch(settingsProvider);
-    final tile = djiTile(
-      v,
-      keepLastFrame: s.keepLastFrame,
-      port: s.receiver.port,
-    );
+    final tile = djiTile(v, keepLastFrame: s.keepLastFrame, port: s.receiver.port);
     final st = v.status;
     return RaisedCard(
       child: Column(
@@ -175,20 +172,17 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
             },
           ),
           const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('port-field'),
-            controller: _port,
-            enabled: !v.running,
-            style: T.monoValue.copyWith(fontSize: 14),
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(5),
-            ],
-            decoration: InputDecoration(
-              labelText: 'UDP port',
-              errorText: _portError,
+          Shake(
+            trigger: _portError,
+            child: TextField(
+              key: const ValueKey('port-field'),
+              controller: _port,
+              enabled: !v.running,
+              style: T.monoValue.copyWith(fontSize: 14),
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
+              decoration: InputDecoration(labelText: 'UDP port', errorText: _portError),
+              onSubmitted: (_) => _commit(),
             ),
-            onSubmitted: (_) => _commit(),
           ),
           const SizedBox(height: 8),
           InkWell(
@@ -206,11 +200,7 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
                       style: T.label.copyWith(color: C.text2),
                     ),
                   ),
-                  Icon(
-                    _advanced ? Icons.expand_less : Icons.chevron_right,
-                    size: 18,
-                    color: C.text2,
-                  ),
+                  Icon(_advanced ? Icons.expand_less : Icons.chevron_right, size: 18, color: C.text2),
                 ],
               ),
             ),
@@ -300,9 +290,7 @@ class _SdrCard extends ConsumerWidget {
             _ChannelLine(
               channel: current,
               bars: w?.bars ?? 0,
-              status: w == null
-                  ? 'Last used'
-                  : (w.locked ? 'Watching' : 'Tuned'),
+              status: w == null ? 'Last used' : (w.locked ? 'Watching' : 'Tuned'),
             ),
           ],
           const SizedBox(height: 12),
@@ -328,9 +316,7 @@ class _SdrCard extends ConsumerWidget {
                   label: 'Tune manually',
                   icon: Icons.grid_view,
                   expand: true,
-                  onPressed: ready
-                      ? () => ref.read(panelProvider.notifier).open(Panel.tune)
-                      : null,
+                  onPressed: ready ? () => ref.read(panelProvider.notifier).open(Panel.tune) : null,
                 ),
               ),
             ],
@@ -352,11 +338,7 @@ class _SdrCard extends ConsumerWidget {
 }
 
 class _ChannelLine extends StatelessWidget {
-  const _ChannelLine({
-    required this.channel,
-    required this.bars,
-    required this.status,
-  });
+  const _ChannelLine({required this.channel, required this.bars, required this.status});
   final ChannelRef channel;
   final int bars;
   final String status;

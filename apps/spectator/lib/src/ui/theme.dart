@@ -32,42 +32,13 @@ abstract final class C {
 abstract final class T {
   static const _mono = 'Menlo';
   static const _monoFallback = ['SF Mono', 'Monaco', 'Courier'];
-  static const overlay = TextStyle(
-    fontSize: 34,
-    height: 40 / 34,
-    fontWeight: FontWeight.w600,
-    color: C.text,
-  );
-  static const section = TextStyle(
-    fontSize: 17,
-    height: 22 / 17,
-    fontWeight: FontWeight.w600,
-    color: C.text,
-  );
-  static const window = TextStyle(
-    fontSize: 15,
-    height: 20 / 15,
-    fontWeight: FontWeight.w600,
-    color: C.text,
-  );
+  static const overlay = TextStyle(fontSize: 34, height: 40 / 34, fontWeight: FontWeight.w600, color: C.text);
+  static const section = TextStyle(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: C.text);
+  static const window = TextStyle(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: C.text);
   static const body = TextStyle(fontSize: 14, height: 20 / 14, color: C.text);
-  static const bodyEm = TextStyle(
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w500,
-    color: C.text,
-  );
-  static const label = TextStyle(
-    fontSize: 13,
-    height: 16 / 13,
-    fontWeight: FontWeight.w500,
-    color: C.text,
-  );
-  static const caption = TextStyle(
-    fontSize: 12,
-    height: 16 / 12,
-    color: C.text2,
-  );
+  static const bodyEm = TextStyle(fontSize: 14, height: 20 / 14, fontWeight: FontWeight.w500, color: C.text);
+  static const label = TextStyle(fontSize: 13, height: 16 / 13, fontWeight: FontWeight.w500, color: C.text);
+  static const caption = TextStyle(fontSize: 12, height: 16 / 12, color: C.text2);
   static const monoStrong = TextStyle(
     fontFamily: _mono,
     fontFamilyFallback: _monoFallback,
@@ -146,10 +117,7 @@ ThemeData buildTheme() {
     ),
     dividerColor: C.border,
     tooltipTheme: const TooltipThemeData(
-      decoration: BoxDecoration(
-        color: C.raised,
-        borderRadius: BorderRadius.all(Radius.circular(6)),
-      ),
+      decoration: BoxDecoration(color: C.raised, borderRadius: BorderRadius.all(Radius.circular(6))),
       textStyle: T.caption,
     ),
   );

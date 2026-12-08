@@ -10,12 +10,7 @@ import 'src/ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  runApp(
-    ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
-      child: const SpectatorApp(),
-    ),
-  );
+  runApp(ProviderScope(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)], child: const SpectatorApp()));
 }
 
 class SpectatorApp extends StatelessWidget {
@@ -23,11 +18,6 @@ class SpectatorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Nobair',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: const HomePage(),
-    );
+    return MaterialApp(title: 'Nobair', debugShowCheckedModeBanner: false, theme: buildTheme(), home: const HomePage());
   }
 }

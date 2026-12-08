@@ -14,6 +14,7 @@ import '../state/video.dart';
 import 'channels_panel.dart';
 import 'diagnostics_panel.dart';
 import 'first_run.dart';
+import 'motion.dart';
 import 'settings_sheet.dart';
 import 'sources_drawer.dart';
 import 'theme.dart';
@@ -177,69 +178,95 @@ class _HomePageState extends ConsumerState<HomePage> {
       diagnostics: s.showDiagnostics && viewOf(x).state.running ? DiagnosticsPanel(source: x) : null,
     );
 
-    final content = switch (spec.kind) {
-      LayoutKind.empty => const FirstRun(),
-      LayoutKind.single => Stack(
-        children: [
-          Positioned.fill(
-            child: Padding(padding: const EdgeInsets.all(16), child: tile(spec.main!)),
-          ),
-          if (spec.secondary != null && viewOf(spec.secondary!).state.running)
-            Positioned(
-              right: 32,
-              bottom: 32,
-              child: _MiniChip(
-                view: viewOf(spec.secondary!),
-                onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary!),
-              ),
+    // Both tiles live in one Stack and move between layouts (620 ms
+    // ease-out) instead of being rebuilt, so switching Single / Side by side
+    // / PiP glides. A source that is not shown fades out where it is.
+    final content = LayoutBuilder(
+      builder: (context, c) {
+        final full = Rect.fromLTWH(16, 16, c.maxWidth - 32, c.maxHeight - 32);
+        final half = (c.maxWidth - 48) / 2;
+        final hh = (half * 9 / 16).clamp(0.0, c.maxHeight - 32);
+        final top = (c.maxHeight - hh) / 2;
+        final left = Rect.fromLTWH(16, top, half, hh);
+        final right = Rect.fromLTWH(32 + half, top, half, hh);
+        final iw = (c.maxWidth * 0.28).clamp(240.0, 480.0);
+        final inset = Rect.fromLTWH(c.maxWidth - 32 - iw, c.maxHeight - 32 - iw * 9 / 16, iw, iw * 9 / 16);
+        final chip = Rect.fromLTWH(c.maxWidth - 32 - 224, c.maxHeight - 32 - 160, 224, 126);
+
+        Rect rectOf(Source x) => switch (spec.kind) {
+          LayoutKind.sideBySide => x == Source.dji ? left : right,
+          LayoutKind.pip => x == spec.main ? full : inset,
+          LayoutKind.single => x == spec.main ? full : chip,
+          LayoutKind.empty => full,
+        };
+        bool shown(Source x) =>
+            spec.kind != LayoutKind.empty &&
+            (spec.kind == LayoutKind.sideBySide ||
+                x == spec.main ||
+                (spec.kind == LayoutKind.pip && x == spec.secondary));
+        final order = spec.main == Source.sdr ? [Source.sdr, Source.dji] : [Source.dji, Source.sdr];
+        final dMove = md(context, Dur.move);
+
+        return Stack(
+          children: [
+            AnimatedOpacity(
+              opacity: spec.kind == LayoutKind.empty ? 1 : 0,
+              duration: md(context, spec.kind == LayoutKind.empty ? Dur.enter : Dur.exit),
+              curve: Ease.colour,
+              child: IgnorePointer(ignoring: spec.kind != LayoutKind.empty, child: const FirstRun()),
             ),
-        ],
-      ),
-      LayoutKind.sideBySide => LayoutBuilder(
-        builder: (context, c) {
-          final w = (c.maxWidth - 48) / 2;
-          final h = (w * 9 / 16).clamp(0.0, c.maxHeight - 32);
-          return Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(width: w, height: h, child: tile(Source.dji, swappable: true, makeMain: true)),
-                const SizedBox(width: 16),
-                SizedBox(width: w, height: h, child: tile(Source.sdr, swappable: true, makeMain: true)),
-              ],
-            ),
-          );
-        },
-      ),
-      LayoutKind.pip => LayoutBuilder(
-        builder: (context, c) {
-          final iw = (c.maxWidth * 0.28).clamp(240.0, 480.0);
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: Padding(padding: const EdgeInsets.all(16), child: tile(spec.main!, swappable: true)),
-              ),
-              Positioned(
-                right: 32,
-                bottom: 32,
-                width: iw,
-                height: iw * 9 / 16,
-                child: GestureDetector(
-                  onDoubleTap: () => ref.read(settingsProvider.notifier).swap(),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(R.card),
-                      boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
+            for (final x in order)
+              AnimatedPositioned.fromRect(
+                key: ValueKey('slot-${x.name}'),
+                rect: rectOf(x),
+                duration: dMove,
+                curve: Ease.out,
+                child: IgnorePointer(
+                  ignoring: !shown(x),
+                  child: AnimatedOpacity(
+                    opacity: shown(x) ? 1 : 0,
+                    duration: md(context, shown(x) ? Dur.enter : Dur.exit),
+                    curve: Ease.colour,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(R.card),
+                        boxShadow: spec.kind == LayoutKind.pip && x == spec.secondary
+                            ? const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))]
+                            : const [],
+                      ),
+                      child: GestureDetector(
+                        onDoubleTap: spec.kind == LayoutKind.pip && x == spec.secondary
+                            ? () => ref.read(settingsProvider.notifier).swap()
+                            : null,
+                        child: shown(x) || viewOf(x).state.running
+                            ? tile(
+                                x,
+                                compact: spec.kind == LayoutKind.pip && x == spec.secondary,
+                                swappable: spec.kind != LayoutKind.single,
+                                makeMain: spec.kind == LayoutKind.sideBySide,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                     ),
-                    child: tile(spec.secondary!, compact: true),
                   ),
                 ),
               ),
-            ],
-          );
-        },
-      ),
-    };
+            if (spec.kind == LayoutKind.single && spec.secondary != null && viewOf(spec.secondary!).state.running)
+              Positioned(
+                right: 32,
+                bottom: 32,
+                child: Rise(
+                  key: ValueKey('mini-${spec.secondary!.name}'),
+                  child: _MiniChip(
+                    view: viewOf(spec.secondary!),
+                    onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary!),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
 
     return MouseRegion(
       onHover: (_) => _poke(),
@@ -249,19 +276,34 @@ class _HomePageState extends ConsumerState<HomePage> {
         body: Stack(
           children: [
             Positioned.fill(top: 52, child: content),
-            if (panel == Panel.sources) ...[
-              Positioned.fill(
-                top: 52,
-                child: GestureDetector(
-                  onTap: () => ref.read(panelProvider.notifier).close(),
-                  child: const ColoredBox(color: Color(0x73000000)),
-                ),
+            Positioned.fill(
+              top: 52,
+              child: FadeScrim(visible: panel == Panel.sources, onTap: () => ref.read(panelProvider.notifier).close()),
+            ),
+            Positioned(
+              top: 52,
+              right: 0,
+              bottom: 0,
+              child: PanelPresence(open: panel == Panel.sources, child: const SourcesDrawer()),
+            ),
+            Positioned(
+              top: 52,
+              right: 0,
+              bottom: 0,
+              child: PanelPresence(open: panel == Panel.channels, child: const ChannelsPanel()),
+            ),
+            Positioned.fill(
+              top: 52,
+              child: PanelPresence(open: panel == Panel.tune, motion: PanelMotion.sheet, child: const TuneSheet()),
+            ),
+            Positioned.fill(
+              top: 52,
+              child: PanelPresence(
+                open: panel == Panel.settings,
+                motion: PanelMotion.sheet,
+                child: const SettingsSheet(),
               ),
-              const Positioned(top: 52, right: 0, bottom: 0, child: SourcesDrawer()),
-            ],
-            if (panel == Panel.channels) const Positioned(top: 52, right: 0, bottom: 0, child: ChannelsPanel()),
-            if (panel == Panel.tune) const Positioned.fill(top: 52, child: TuneSheet()),
-            if (panel == Panel.settings) const Positioned.fill(top: 52, child: SettingsSheet()),
+            ),
             Positioned(
               left: 0,
               right: 0,
@@ -270,7 +312,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ignoring: !visible,
                 child: AnimatedOpacity(
                   opacity: visible ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
+                  duration: md(context, visible ? Dur.colour : Dur.exit),
+                  curve: Ease.colour,
                   child: const AppToolbar(),
                 ),
               ),

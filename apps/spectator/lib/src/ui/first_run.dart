@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/sdr_session.dart';
 import '../state/session.dart';
 import '../state/settings.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -30,28 +31,33 @@ class FirstRun extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Option(
-                source: Source.dji,
-                badge: 'DJI · Cosmostreamer',
-                title: 'DJI digital',
-                body:
-                    'Goggles 2 → USB → Raspberry Pi running Cosmostreamer → Ethernet. Raw UDP H.264, default port 3000.',
-                button: 'Start DJI',
-                primary: true,
-                error: dji.error,
-                onStart: () => ref.read(sessionProvider.notifier).start(),
+              Rise(
+                child: _Option(
+                  source: Source.dji,
+                  badge: 'DJI · Cosmostreamer',
+                  title: 'DJI digital',
+                  body:
+                      'Goggles 2 → USB → Raspberry Pi running Cosmostreamer → Ethernet. Raw UDP H.264, default port 3000.',
+                  button: 'Start DJI',
+                  primary: true,
+                  error: dji.error,
+                  onStart: () => ref.read(sessionProvider.notifier).start(),
+                ),
               ),
               const SizedBox(width: 20),
-              _Option(
-                source: Source.sdr,
-                badge: 'Analog / HDZero',
-                title: 'Analog & HDZero 5.8 GHz',
-                body:
-                    'USB Wi-Fi adapter used as a receiver (TP-Link Archer T4U v3, T3U, T3U Plus). Scans for every pilot in the air.',
-                button: 'Start analog',
-                primary: false,
-                error: sdr.error,
-                onStart: () => ref.read(sdrProvider.notifier).start(),
+              Rise(
+                delay: staggerFor(1),
+                child: _Option(
+                  source: Source.sdr,
+                  badge: 'Analog / HDZero',
+                  title: 'Analog & HDZero 5.8 GHz',
+                  body:
+                      'USB Wi-Fi adapter used as a receiver (TP-Link Archer T4U v3, T3U, T3U Plus). Scans for every pilot in the air.',
+                  button: 'Start analog',
+                  primary: false,
+                  error: sdr.error,
+                  onStart: () => ref.read(sdrProvider.notifier).start(),
+                ),
               ),
             ],
           ),

@@ -10,9 +10,12 @@ import 'package:flutter/material.dart';
 import '../sdr/channels.dart';
 import '../state/settings.dart';
 import '../state/tiles.dart';
+import 'motion.dart';
 import 'theme.dart';
 
-class Segmented<V> extends StatelessWidget {
+/// Segmented control: one light thumb glides under the picked option
+/// (450 ms ease-out); options press to .96; label colours fade (200 ms).
+class Segmented<V> extends StatefulWidget {
   const Segmented({super.key, required this.options, required this.selected, required this.onSelect, this.icons});
   final Map<V, String> options;
   final V selected;
@@ -20,24 +23,63 @@ class Segmented<V> extends StatelessWidget {
   final Map<V, IconData>? icons;
 
   @override
+  State<Segmented<V>> createState() => _SegmentedState<V>();
+}
+
+class _SegmentedState<V> extends State<Segmented<V>> {
+  final _trackKey = GlobalKey();
+  final Map<V, GlobalKey> _keys = {};
+  Rect? _thumb;
+
+  GlobalKey _key(V v) => _keys.putIfAbsent(v, GlobalKey.new);
+
+  void _measure() {
+    if (!mounted) return;
+    final track = _trackKey.currentContext?.findRenderObject() as RenderBox?;
+    final item = _key(widget.selected).currentContext?.findRenderObject() as RenderBox?;
+    if (track == null || item == null || !track.hasSize || !item.hasSize) return;
+    final r = item.localToGlobal(Offset.zero, ancestor: track) & item.size;
+    if (r != _thumb) setState(() => _thumb = r);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     return ExcludeFocus(
       child: Container(
+        key: _trackKey,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(color: C.raised, borderRadius: BorderRadius.circular(R.track)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
           children: [
-            for (final e in options.entries)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 1),
-                child: _SegmentItem(
-                  label: e.value,
-                  icon: icons?[e.key],
-                  selected: e.key == selected,
-                  onTap: () => onSelect(e.key),
+            if (_thumb != null)
+              AnimatedPositioned(
+                left: _thumb!.left - 3,
+                top: _thumb!.top - 3,
+                width: _thumb!.width,
+                height: _thumb!.height,
+                duration: md(context, Dur.release),
+                curve: Ease.out,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: C.selected, borderRadius: BorderRadius.circular(R.segment)),
                 ),
               ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final e in widget.options.entries)
+                  Padding(
+                    key: _key(e.key),
+                    padding: const EdgeInsets.symmetric(horizontal: 1),
+                    child: _SegmentItem(
+                      label: e.value,
+                      icon: widget.icons?[e.key],
+                      selected: e.key == widget.selected,
+                      onTap: () => widget.onSelect(e.key),
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -55,20 +97,35 @@ class _SegmentItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? C.onAccent : C.text2;
-    return Material(
-      color: selected ? C.selected : Colors.transparent,
-      borderRadius: BorderRadius.circular(R.segment),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(R.segment),
+    final d = md(context, Dur.colour);
+    return Pressable(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 6)],
-              Text(label, style: T.label.copyWith(color: fg)),
-            ],
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(end: fg),
+                    duration: d,
+                    curve: Ease.colour,
+                    builder: (_, c, _) => Icon(icon, size: 16, color: c),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                AnimatedDefaultTextStyle(
+                  duration: d,
+                  curve: Ease.colour,
+                  style: T.label.copyWith(color: fg),
+                  child: Text(label),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -78,7 +135,7 @@ class _SegmentItem extends StatelessWidget {
 
 enum ButtonKind { primary, secondary, danger }
 
-class AppButton extends StatelessWidget {
+class AppButton extends StatefulWidget {
   const AppButton({
     super.key,
     required this.label,
@@ -94,33 +151,54 @@ class AppButton extends StatelessWidget {
   final bool expand;
 
   @override
+  State<AppButton> createState() => _AppButtonState();
+}
+
+/// Hover colour fades (200 ms ease); press .96 in 120 ms, back in 450 ms.
+class _AppButtonState extends State<AppButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    final (bg, fg, border) = switch (kind) {
-      ButtonKind.primary => (C.accent, C.onAccent, Colors.transparent),
-      ButtonKind.secondary => (C.raised, C.text, C.borderStrong),
-      ButtonKind.danger => (Colors.transparent, C.error, C.error),
+    final enabled = widget.onPressed != null;
+    final h = _hover && enabled;
+    final (bg, fg, border) = switch (widget.kind) {
+      ButtonKind.primary => (h ? const Color(0xFF8AD8FF) : C.accent, C.onAccent, Colors.transparent),
+      ButtonKind.secondary => (h ? C.borderStrong : C.raised, C.text, C.borderStrong),
+      ButtonKind.danger => (h ? C.error.withValues(alpha: .12) : Colors.transparent, C.error, C.error),
     };
     final child = Row(
-      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 8)],
-        Text(label, style: T.bodyEm.copyWith(color: fg)),
+        if (widget.icon != null) ...[Icon(widget.icon, size: 16, color: fg), const SizedBox(width: 8)],
+        Text(widget.label, style: T.bodyEm.copyWith(color: fg)),
       ],
     );
     return ExcludeFocus(
-      child: Opacity(
-        opacity: onPressed == null ? 0.5 : 1,
-        child: Material(
-          color: bg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(R.button),
-            side: BorderSide(color: border),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(R.button),
-            onTap: onPressed,
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: child),
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Pressable(
+          enabled: enabled,
+          child: GestureDetector(
+            onTap: widget.onPressed,
+            child: AnimatedOpacity(
+              opacity: enabled ? 1 : 0.5,
+              duration: md(context, Dur.colour),
+              child: AnimatedContainer(
+                duration: md(context, Dur.colour),
+                curve: Ease.colour,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(R.button),
+                  border: Border.all(color: border),
+                ),
+                child: child,
+              ),
+            ),
           ),
         ),
       ),
@@ -130,7 +208,7 @@ class AppButton extends StatelessWidget {
 
 enum IconButtonStyle { ghost, overlay, active }
 
-class AppIconButton extends StatelessWidget {
+class AppIconButton extends StatefulWidget {
   const AppIconButton({
     super.key,
     required this.icon,
@@ -144,29 +222,43 @@ class AppIconButton extends StatelessWidget {
   final IconButtonStyle style;
 
   @override
+  State<AppIconButton> createState() => _AppIconButtonState();
+}
+
+/// Hover fill fades (200 ms); small icon buttons press to .92.
+class _AppIconButtonState extends State<AppIconButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    final deco = switch (style) {
-      IconButtonStyle.ghost => const BoxDecoration(),
-      IconButtonStyle.active => BoxDecoration(color: C.borderStrong, borderRadius: BorderRadius.circular(8)),
-      IconButtonStyle.overlay => BoxDecoration(
-        color: C.overlay,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: C.borderStrong),
-      ),
+    final Color fill = switch (widget.style) {
+      IconButtonStyle.active => C.borderStrong,
+      IconButtonStyle.overlay => _hover ? const Color(0xCC000000) : C.overlay,
+      IconButtonStyle.ghost => _hover ? C.raised : const Color(0x001C1F24),
     };
     return ExcludeFocus(
       child: Tooltip(
-        message: tooltip,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: onPressed,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: deco,
-              child: Icon(icon, size: 20, color: C.text),
+        message: widget.tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: Pressable(
+            scale: PressScale.icon,
+            child: GestureDetector(
+              onTap: widget.onPressed,
+              child: AnimatedContainer(
+                duration: md(context, Dur.colour),
+                curve: Ease.colour,
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(8),
+                  border: widget.style == IconButtonStyle.overlay ? Border.all(color: C.borderStrong) : null,
+                ),
+                child: Icon(widget.icon, size: 20, color: C.text),
+              ),
             ),
           ),
         ),
@@ -302,25 +394,41 @@ class CpuBadge extends StatelessWidget {
   );
 }
 
+/// Track fades to the accent (250 ms ease); the thumb slides on the spring
+/// curve (400 ms) with a small overshoot.
 class AppToggle extends StatelessWidget {
   const AppToggle({super.key, required this.value, required this.onChanged});
   final bool value;
   final ValueChanged<bool> onChanged;
   @override
   Widget build(BuildContext context) => ExcludeFocus(
-    child: GestureDetector(
-      onTap: () => onChanged(!value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: 52,
-        height: 30,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: value ? C.accent : C.borderStrong, borderRadius: BorderRadius.circular(15)),
-        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(color: value ? C.onAccent : C.text2, shape: BoxShape.circle),
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: Pressable(
+        child: GestureDetector(
+          onTap: () => onChanged(!value),
+          child: AnimatedContainer(
+            duration: md(context, const Duration(milliseconds: 250)),
+            curve: Ease.colour,
+            width: 52,
+            height: 30,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: value ? C.accent : C.borderStrong,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: AnimatedAlign(
+              duration: md(context, const Duration(milliseconds: 400)),
+              curve: Ease.spring,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: AnimatedContainer(
+                duration: md(context, const Duration(milliseconds: 250)),
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(color: value ? C.onAccent : C.text2, shape: BoxShape.circle),
+              ),
+            ),
+          ),
         ),
       ),
     ),

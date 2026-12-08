@@ -22,16 +22,8 @@ class AppToolbar extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     final dji = ref.watch(sessionProvider);
     final sdr = ref.watch(sdrProvider);
-    final djiState = djiTile(
-      dji,
-      keepLastFrame: s.keepLastFrame,
-      port: s.receiver.port,
-    ).state;
-    final sdrState = sdrTile(
-      sdr,
-      keepLastFrame: s.keepLastFrame,
-      showReadout: false,
-    ).state;
+    final djiState = djiTile(dji, keepLastFrame: s.keepLastFrame, port: s.receiver.port).state;
+    final sdrState = sdrTile(sdr, keepLastFrame: s.keepLastFrame, showReadout: false).state;
     final both = djiState.running && sdrState.running;
     final video = ref.read(videoChannelProvider);
     final panel = ref.watch(panelProvider);
@@ -68,8 +60,7 @@ class AppToolbar extends ConsumerWidget {
                     LayoutMode.pip: Icons.picture_in_picture_alt_outlined,
                   },
                   selected: s.layout,
-                  onSelect: (m) =>
-                      ref.read(settingsProvider.notifier).setLayout(m),
+                  onSelect: (m) => ref.read(settingsProvider.notifier).setLayout(m),
                 ),
               ),
             ),
@@ -84,13 +75,9 @@ class AppToolbar extends ConsumerWidget {
                 child: InkWell(
                   key: const ValueKey('sources-button'),
                   borderRadius: BorderRadius.circular(8),
-                  onTap: () =>
-                      ref.read(panelProvider.notifier).toggle(Panel.sources),
+                  onTap: () => ref.read(panelProvider.notifier).toggle(Panel.sources),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     child: Row(
                       children: [
                         const Icon(Icons.tune, size: 16, color: C.text),
@@ -114,23 +101,15 @@ class AppToolbar extends ConsumerWidget {
             AppIconButton(
               icon: Icons.monitor_heart_outlined,
               tooltip: 'Diagnostics (D)',
-              style: s.showDiagnostics
-                  ? IconButtonStyle.active
-                  : IconButtonStyle.ghost,
-              onPressed: () =>
-                  ref.read(settingsProvider.notifier).toggleDiagnostics(),
+              style: s.showDiagnostics ? IconButtonStyle.active : IconButtonStyle.ghost,
+              onPressed: () => ref.read(settingsProvider.notifier).toggleDiagnostics(),
             ),
             AppIconButton(
               icon: Icons.settings_outlined,
               tooltip: 'Settings (⌘,)',
-              onPressed: () =>
-                  ref.read(panelProvider.notifier).toggle(Panel.settings),
+              onPressed: () => ref.read(panelProvider.notifier).toggle(Panel.settings),
             ),
-            AppIconButton(
-              icon: Icons.fullscreen,
-              tooltip: 'Fullscreen (F)',
-              onPressed: () => video.toggleFullScreen(),
-            ),
+            AppIconButton(icon: Icons.fullscreen, tooltip: 'Fullscreen (F)', onPressed: () => video.toggleFullScreen()),
           ],
         ),
       ),

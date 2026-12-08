@@ -7,6 +7,7 @@ import '../sdr/sdr_models.dart';
 import '../state/sdr_session.dart';
 import '../state/settings.dart';
 import '../state/ui_state.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -154,40 +155,46 @@ class ChannelsPanel extends ConsumerWidget {
             ),
           ],
           Expanded(
-            child: ListView(
-              children: [
-                if (last != null)
-                  _ChannelRow(
-                    ref: last,
-                    label: channelLabel(last.mhz),
-                    system: systemLabel(last.system),
-                    bars: pilots.where((p) => p.ref == last).map((p) => p.bars).firstOrNull ?? 0,
-                    status: watching != null && ChannelRef(watching.mhz, watching.system) == last ? 'Watching' : '',
-                    lastUsed: true,
-                    onTap: ready ? () => pick(last) : null,
-                  ),
-                for (final p in pilots)
-                  _ChannelRow(
-                    ref: p.ref,
-                    label: p.label,
-                    system: p.systemLabel,
-                    bars: p.bars,
-                    status: watching != null && ChannelRef(watching.mhz, watching.system) == p.ref
-                        ? 'Watching'
-                        : p.bars <= 1
-                        ? 'Weak'
-                        : 'Live',
-                    onTap: ready ? () => pick(p.ref) : null,
-                  ),
-                if (pilots.isEmpty && ready && !(r?.scanning ?? false))
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      'Nothing found yet. Scan, or tune manually if you know the channel.',
-                      style: T.body.copyWith(color: C.text2),
+            child: SingleChildScrollView(
+              child: GlideList(
+                children: [
+                  if (last != null)
+                    _ChannelRow(
+                      key: ValueKey('last-${last.system.name}-${last.mhz.round()}'),
+                      ref: last,
+                      label: channelLabel(last.mhz),
+                      system: systemLabel(last.system),
+                      bars: pilots.where((p) => p.ref == last).map((p) => p.bars).firstOrNull ?? 0,
+                      status: watching != null && ChannelRef(watching.mhz, watching.system) == last ? 'Watching' : '',
+                      lastUsed: true,
+                      onTap: ready ? () => pick(last) : null,
                     ),
-                  ),
-              ],
+                  for (final (i, p) in pilots.indexed)
+                    _ChannelRow(
+                      // stable key: only new pilots animate in
+                      key: ValueKey('pilot-${p.system.name}-${p.mhz.round()}'),
+                      delay: staggerFor(i + 1),
+                      ref: p.ref,
+                      label: p.label,
+                      system: p.systemLabel,
+                      bars: p.bars,
+                      status: watching != null && ChannelRef(watching.mhz, watching.system) == p.ref
+                          ? 'Watching'
+                          : p.bars <= 1
+                          ? 'Weak'
+                          : 'Live',
+                      onTap: ready ? () => pick(p.ref) : null,
+                    ),
+                  if (pilots.isEmpty && ready && !(r?.scanning ?? false))
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'Nothing found yet. Scan, or tune manually if you know the channel.',
+                        style: T.body.copyWith(color: C.text2),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
           Padding(
@@ -208,6 +215,8 @@ class ChannelsPanel extends ConsumerWidget {
 
 class _ChannelRow extends StatelessWidget {
   const _ChannelRow({
+    super.key,
+    this.delay = Duration.zero,
     required this.ref,
     required this.label,
     required this.system,
@@ -223,38 +232,47 @@ class _ChannelRow extends StatelessWidget {
   final String status;
   final VoidCallback? onTap;
   final bool lastUsed;
+  final Duration delay;
 
+  // Rises in (staggered), presses to .985; the hover highlight is the
+  // list's single gliding pill, so the row paints no hover of its own.
   @override
-  Widget build(BuildContext context) => Material(
-    color: lastUsed ? C.accentSubtle : Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: C.border)),
-        ),
-        child: Row(
-          children: [
-            if (lastUsed) ...[const Icon(Icons.schedule, size: 18, color: C.accent), const SizedBox(width: 12)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (lastUsed) Text('Last used', style: T.caption.copyWith(color: C.accent)),
-                  Text(label, style: T.monoStrong),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      SystemBadge(label: system),
-                      if (status.isNotEmpty) ...[const SizedBox(width: 8), Text(status, style: T.caption)],
-                    ],
-                  ),
-                ],
+  Widget build(BuildContext context) => Rise(
+    delay: delay,
+    child: Pressable(
+      scale: PressScale.row,
+      enabled: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: lastUsed ? C.accentSubtle.withValues(alpha: .7) : null,
+            border: const Border(bottom: BorderSide(color: C.border)),
+          ),
+          child: Row(
+            children: [
+              if (lastUsed) ...[const Icon(Icons.schedule, size: 18, color: C.accent), const SizedBox(width: 12)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (lastUsed) Text('Last used', style: T.caption.copyWith(color: C.accent)),
+                    Text(label, style: T.monoStrong),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        SystemBadge(label: system),
+                        if (status.isNotEmpty) ...[const SizedBox(width: 8), Text(status, style: T.caption)],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            SignalBars(level: bars),
-          ],
+              SignalBars(level: bars),
+            ],
+          ),
         ),
       ),
     ),
