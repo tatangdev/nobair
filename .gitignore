@@ -1,6 +1,3 @@
-# Local upstream source clones (read-only reference, never committed)
-.upstream/
-
 # Python virtual environments and caches
 .venv/
 venv/
