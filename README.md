@@ -1,8 +1,14 @@
-# FPV Spectator (provisional)
+# Nobair
 
-Offline, low-latency spectator viewer for group FPV flying: watch the live FPV feed on a laptop instead of a phone screen. Flutter UI + Rust core + FFmpeg/VideoToolbox. macOS (Apple Silicon) first; Windows next. Never a primary flight display.
+Offline, low-latency spectator viewer for group FPV flying: watch the live FPV feeds on a laptop instead of a phone screen.
+
+- **Sources:** DJI (through a Raspberry Pi running Cosmostreamer) and analog / HDZero (through a USB Wi-Fi adapter, using Kepyur), side by side.
+- **Stack:** Flutter UI, Rust core, FFmpeg/VideoToolbox.
+- **Platforms:** macOS (Apple Silicon) first; Windows next.
+- Never a primary flight display.
 
 **Status 2026-12-08: Phase 2B macOS MVP implemented, ready for hardware validation.**
+
 - **Verified (synthetic, localhost):** end-to-end playback inside the Flutter window of a synthetic 1080p60 raw UDP H.264 stream. VideoToolbox hardware decode about 2 ms per frame, about 60 fps decoded, signal-loss detection and auto-recovery.
 - **Not yet done:** real Cosmostreamer validation and latency comparison (`docs/architecture/hardware-validation.md`).
 
@@ -10,16 +16,27 @@ Video source today: a Raspberry Pi running Cosmostreamer, sending **raw UDP H.26
 
 ## Quick start (development, macOS)
 
-Needs Flutter 3.41+, Rust (rustup), Xcode 27+, CocoaPods and Homebrew `ffmpeg` (development-only, see `docs/architecture/packaging.md`).
+Needs:
+
+- Flutter 3.41+, Rust (rustup), Xcode 27+ and CocoaPods;
+- Homebrew `ffmpeg libusb cmake ninja pkgconf mipsel-linux-gnu-binutils` (development-only, see `docs/architecture/packaging.md`);
+- the Kepyur submodules:
+
+```sh
+git submodule update --init third_party/kepyur
+git -C third_party/kepyur submodule update --init third_party/wifi-sdr
+git -C third_party/kepyur/third_party/wifi-sdr submodule update --init external/devourer
+```
 
 ```sh
 cd apps/spectator
 flutter pub get
 flutter build macos            # Xcode phase builds rust/ first
-open build/macos/Build/Products/Release/fpv_spectator.app
+open build/macos/Build/Products/Release/Nobair.app
 ```
 
 **Using the app:**
+
 - Press **Start** (or Space) to listen on UDP 3000, or type another port first.
 - Optional bind address and source filter are under the network-settings button.
 - **F** toggles fullscreen, **D** shows diagnostics, **Esc** leaves fullscreen.
@@ -33,6 +50,7 @@ ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultr
 ```
 
 **Tests:**
+
 - `cd rust && cargo test`
 - `cd apps/spectator && flutter test`
 - DJI research: see `research/dji/README.md`.
@@ -40,6 +58,7 @@ ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultr
 **Licence:** GPL-2.0-or-later (see `LICENSE`). Released builds are distributed under GPL-2.0, because the analog receiver builds on GPL-2.0-only components (Kepyur, wifi-sdr). If you share a build, share its source too.
 
 **Docs:**
+
 - `CLAUDE.md`: project rules, scope and architecture summary.
 - `docs/architecture/`: architecture overview, ADR-0001 (media pipeline), ADR-0002 (Flutter↔Rust boundary), packaging and licensing, hardware validation plan.
 - `docs/prompts/`: kickoff prompts.
@@ -49,6 +68,7 @@ ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultr
 # Phase 1 (historical): direct DJI Goggles 2 USB research
 
 > **PARKED 2026-12-07 at evidence level L2** (user decision after B5c).
+>
 > - Worked: registration accepted, app heartbeats kept alive over PC-mode MI04.
 > - Failed: the version step was rejected (`e3`), and no video appeared on any interface.
 >
@@ -139,4 +159,5 @@ sed -E -e 's/("(USB Serial Number|kUSBSerialNumberString|Serial Number|serial_nu
 Then share `$S/2-*-fpv_probe.json` and the `diff` lines with Claude. Stop and report if anything unexpected happens: disconnects, heat, the goggles leaving live view, or new popups.
 
 ### What needs separate approval later
+
 Installing PyUSB; claiming any interface; sending the documented MI04 heartbeat/identity requests (H1); any listen on vendor endpoints (H2a); anything else. See `docs/research/experiment-log.md`.

@@ -17,6 +17,12 @@ Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user deci
 
 **Dart packages** (direct): `flutter_riverpod` ^3.3.2 and `shared_preferences` ^2.5.6; dev: `flutter_lints`. Transitive versions are pinned in `apps/spectator/pubspec.lock`.
 
+**Analog / HDZero build tools** (build-time only, nothing ships):
+- cmake, ninja, pkgconf, xxd;
+- `mipsel-linux-gnu-binutils`, which assembles wifi-sdr's on-chip program.
+
+**Runtime dylib:** `libusb-1.0` (Homebrew).
+
 ## Runtime requirements today (development builds)
 
 - **What the app links.** The Runner links `libavcodec.63.dylib` and `libavutil.61.dylib` **by absolute Homebrew install name** (`/opt/homebrew/opt/ffmpeg/lib/...`). Those in turn pull in Homebrew x264, x265, dav1d, libvpx, openssl and others.
@@ -31,6 +37,7 @@ Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user deci
 | A minimal FFmpeg build, configured without `--enable-gpl` and without `--enable-nonfree` | LGPL-2.1+ | Intended shipping configuration. Never add `--enable-version3`: LGPL-3 is incompatible with GPL-2.0-only. |
 | FPV Spectator (our code) | GPL-2.0-or-later | `LICENSE`. Distributed builds are GPL-2.0. |
 | Kepyur / wifi-sdr (planned analog receiver) | GPL-2.0 / GPL-2.0-only | Allowed under the project licence. Keep notices and record reused commits. |
+| libusb (Homebrew 1.0.30, dev) | LGPL-2.1-or-later | Used by the analog receiver. Ship it as a bundled dylib (relinkable). |
 | Flutter engine/framework | BSD-3-Clause | |
 | flutter_riverpod / riverpod | MIT | |
 | shared_preferences (+ platform packages) | BSD-3-Clause | |

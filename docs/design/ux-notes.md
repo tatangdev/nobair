@@ -1,4 +1,4 @@
-# UX design notes
+# UX design notes (Nobair)
 
 Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtKI3fx (draft 3, 2026-12-08). It holds 12 screens, a component page with dark tokens, and a UX notes page.
 
@@ -36,20 +36,20 @@ Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtK
 
 ## Screens
 
-| # | Screen |
-|---|---|
-| 01 | Side by side, both live |
-| 02 | Side by side, analog signal lost (last frame dimmed) |
-| 03 | Picture-in-picture |
-| 04 | Single, with a live chip for the other source |
-| 05 | Sources panel (per-source start/stop, DJI port, analog receiver and current channel, Scan and Tune) |
-| 06 | Diagnostics overlay |
-| 07 | Fullscreen with controls hidden |
-| 08 | First run |
-| 09 | Channels while scanning |
-| 10 | Tune manually |
-| 11 | Analog signal fading |
-| 12 | Settings, Analog / HDZero |
+| #   | Screen                                                                                              |
+| --- | --------------------------------------------------------------------------------------------------- |
+| 01  | Side by side, both live                                                                             |
+| 02  | Side by side, analog signal lost (last frame dimmed)                                                |
+| 03  | Picture-in-picture                                                                                  |
+| 04  | Single, with a live chip for the other source                                                       |
+| 05  | Sources panel (per-source start/stop, DJI port, analog receiver and current channel, Scan and Tune) |
+| 06  | Diagnostics overlay                                                                                 |
+| 07  | Fullscreen with controls hidden                                                                     |
+| 08  | First run                                                                                           |
+| 09  | Channels while scanning                                                                             |
+| 10  | Tune manually                                                                                       |
+| 11  | Analog signal fading                                                                                |
+| 12  | Settings, Analog / HDZero                                                                           |
 
 ## Open items
 
