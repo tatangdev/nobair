@@ -17,12 +17,14 @@ void main() {
       'rendered_fps': null,
       'reshown_frames': 7,
       'empty_display_frames': 2,
+      'pixel_format': 'BGRA',
     });
     expect(s.state, SessionState.playing);
     expect(s.aspectRatio, closeTo(16 / 9, 1e-9));
     expect(s.renderedFps, isNull);
     expect(s.reshownFrames, 7);
     expect(s.emptyDisplayFrames, 2);
+    expect(s.pixelFormat, 'BGRA');
   });
 
   test('parses analog/HDZero session JSON incl. Kepyur radio status', () {

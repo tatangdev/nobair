@@ -62,7 +62,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         debugPrint(
           '[status] dji=${d.state.name} res=${d.status.width}x${d.status.height} hw=${d.status.hardwareDecoding} '
           'dfps=${d.status.decodedFps?.toStringAsFixed(1)} rfps=${d.status.renderedFps?.toStringAsFixed(1)} '
-          'stale=${d.status.droppedStaleFrames} reshown=${d.status.reshownFrames} empty=${d.status.emptyDisplayFrames} '
+          'px=${d.status.pixelFormat} stale=${d.status.droppedStaleFrames} reshown=${d.status.reshownFrames} empty=${d.status.emptyDisplayFrames} '
           '| sdr=${s.phase.name} err=${s.error} mode=${s.radio?.mode} watch=${w?.mhz} locked=${w?.locked} '
           'frames=${s.frames} fps=${s.fps?.toStringAsFixed(1)} pilots=${s.radio?.pilots.length}',
         );

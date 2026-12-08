@@ -11,7 +11,7 @@
 | Fullscreen | **Hardware validated**, black flashes fixed (user observation, about 1 min) | Check 8, run 2 |
 | Latency | **Measured once**: 133 ms Mac screen → compositor; 0–34 ms behind Pi HDMI | Checks 3, 4 |
 | Space shortcut | **Fixed in code, not re-tested on hardware.** Widget test `Space toggles the main source even after clicking a button` | Check 12 |
-| Colour (BT.601 vs BT.709) | **Not compared** on hardware | See below |
+| Colour (BT.601 vs BT.709) | **Wrong in code** (Flutter applies BT.601 to a BT.709 stream). Correction measured on synthetic bars, off by default; hardware A/B pending | See "Colour" below |
 | Analog reception (Kepyur) | **Not tested.** No adapter yet; Archer T4U revision unverified | ADR-0003 |
 | HDZero reception (Kepyur) | **Not tested** | ADR-0003 |
 | DJI + analog at the same time | **Not tested** on hardware (synthetic only) | |
@@ -264,19 +264,57 @@ Earlier DJI runs showed about 59.8 decoded fps against 53.1 rendered fps (check 
 
 While playing, `empty_display_frames` should stay flat. These are new counters and have not been run on hardware yet. Builds after 2026-12-08 also cut UI rebuilds and merge frame notifications (commit `402bad7`). Re-measure rendered fps on the next bench session before drawing conclusions. **Don't add buffering to raise rendered fps.** Low latency comes first.
 
-## Colour: BT.709 stream shown with BT.601 colours (found 2026-12-08, not fixed)
+## Colour: BT.709 stream shown with BT.601 colours (found 2026-12-08; correction prepared, off by default)
 
-- **Measured:**
-  - The real DJI stream is BT.709, limited range (ffplay log in `captures/20261208-hw2b/`, local only).
-  - A synthetic BT.709 stream decoded through VideoToolbox gives `420v` buffers correctly tagged `YCbCrMatrix = ITU_R_709_2`.
-- **Engine source (Flutter 3.41.2, `FlutterExternalTexture.mm`):** Flutter ignores the colour attachments on NV12 buffers. It chooses BT.601 from the pixel format alone. Range (video vs full) is handled correctly; the matrix is always BT.601.
-- **Effect (computed):** saturated colours shift slightly. Pure red 255,0,0 shows as 233,0,2; grass green 76,140,51 as 81,153,54. Greys are unaffected. The difference is visible side by side, subtle on its own.
-- **Candidate fix (prototype only, not in the app):** ask VideoToolbox for BGRA output, so the decoder does the conversion with the stream's own matrix on the GPU. Flutter then uses its BGRA path, the same as the analog source.
-  - In the prototype this decoded colour bars exactly, with hardware decoding kept and no measurable decode-time change.
-  - Each picture grows from 3.1 MB to 8.3 MB, and Flutter no longer does its own YUV→RGB pass.
-  - It relies on an FFmpeg detail: the `videotoolbox` BGRA mapping only accepts full range, so the decoder must be told "full range" while VideoToolbox still reads the stream's limited range.
-  - **Needs a hardware A/B** (latency, CPU, colour against the goggles or the Pi HDMI) before it replaces the validated NV12 path.
-- The rare software-decode fallback also shows BT.601 colours. Leave it unless it turns out to matter.
+**Measured:**
+- The real DJI stream is BT.709, limited range (ffplay log in `captures/20261208-hw2b/`, local only).
+- VideoToolbox tags its NV12 (`420v`) output correctly: `YCbCrMatrix = ITU_R_709_2`.
+
+**Engine source (Flutter 3.41.2, `FlutterExternalTexture.mm`):** Flutter ignores those tags on NV12 buffers. It picks BT.601 from the pixel format alone. Range (video vs full) is handled correctly; the matrix is always BT.601.
+
+**Test fixture:** `rust/tests/fixtures/smptehdbars_640x360_bt709.h264`, synthetic SMPTE bars tagged BT.709. FFmpeg's own converter (swscale) gives these reference values for its top-row bars:
+
+| Bar | BT.709 (correct) | BT.601 (what Flutter does) |
+|---|---|---|
+| Red | 173, 0, 1 | 158, 0, 3 |
+| Green | 14, 223, 5 | 31, 255, 12 |
+| Blue | 0, 0, 181 | 1, 0, 174 |
+
+Greys are the same either way.
+
+**What was tried (2026-12-08):**
+
+1. **VideoToolbox outputs BGRA directly** (`hw_frames_ctx.sw_format = BGRA`, plus full range so FFmpeg accepts it). **Rejected.**
+   - It decodes on the hardware, but every bar matched the **BT.601** column within ±1, for example red 158,0,3. So it does not fix the colour.
+   - An earlier review had reported this approach as correct. That report was wrong. This is why nothing is enabled without a measured test.
+2. **NV12 → BGRA with `VTPixelTransferSession`**, a GPU conversion that reads the BT.709 tags. **Correct, prepared, off by default.**
+   - Every bar matched the **BT.709** column within ±1. Test: `rust/tests/colour.rs`.
+   - Cost, measured on this M2 with a synthetic 1080p60 BT.709 stream (299 frames): about **1.5–2 ms more per frame** on the decode thread (4.5 ms vs 2.5–3.0 ms). That adds the same amount of latency per picture.
+   - Each picture grows from 3.1 MB to 8.3 MB. Flutter no longer runs its own YUV→RGB pass for it.
+   - The pipeline stays hardware-backed: IOSurface buffers and no CPU copy.
+   - If a conversion fails, that picture falls back to NV12.
+
+**How to switch it on, for the A/B only:**
+- Start the app from Terminal with `NOBAIR_DJI_COLOUR=bgra apps/spectator/build/macos/Build/Products/Release/Nobair.app/Contents/MacOS/Nobair`. Anything else keeps the validated NV12 path.
+- The diagnostics panel's "Colour" row shows which path is active:
+  - `420v · BT.601 (Flutter)`;
+  - `BGRA · stream matrix (test)`.
+
+  The status log prints it as `px=`.
+- Not yet run inside the app with live video.
+
+**Hardware A/B procedure** (one step at a time, same bench, never two programs on UDP 3000):
+1. Point the drone camera at something colourful and saturated (a red, green and blue object, or colour bars on a phone screen), with the Pi HDMI monitor in view as the reference.
+2. **A:** normal launch. Fullscreen 30 s. Photograph the Mac and the HDMI monitor together, three photos. Note the diagnostics Colour row, CPU (`top`) and rendered fps.
+3. Quit. **B:** launch with `NOBAIR_DJI_COLOUR=bgra`. Same scene, same three photos, same notes. Check the Colour row says `BGRA`.
+4. Latency for both: the timer method of check 3, at least 10 shots each.
+5. **Decision rule:** adopt B only if:
+   - its colours match the HDMI reference better ([Q] plus photos);
+   - the latency median is no more than one display frame (17 ms) worse;
+   - CPU and rendered fps don't get noticeably worse;
+   - there are no new flashes.
+
+   Otherwise keep A and record why.
 
 ## Remaining black-flash hypotheses (if flashes come back)
 

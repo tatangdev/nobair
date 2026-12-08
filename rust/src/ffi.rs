@@ -205,6 +205,7 @@ pub fn status_json(s: &SessionStatus) -> String {
     o.u("width", s.width.map(u64::from));
     o.u("height", s.height.map(u64::from));
     o.b("hardware_decoding", s.hardware_decoding);
+    o.s("pixel_format", s.pixel_format.as_deref());
     o.u("datagrams", Some(s.datagrams));
     o.u("bytes", Some(s.bytes));
     o.u("filtered_datagrams", Some(s.filtered_datagrams));

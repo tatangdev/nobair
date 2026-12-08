@@ -23,6 +23,8 @@ pub struct FrameInfo {
     pub corrupt: i32,
     pub keyframe: i32,
     pub decode_us: i64,
+    /// CoreVideo pixel format (FourCC) of the buffer, 0 if unknown.
+    pub pixel_format: u32,
 }
 
 #[repr(C)]
@@ -38,7 +40,12 @@ type FrameCallback =
     unsafe extern "C" fn(user: *mut c_void, buffer: *mut c_void, info: *const FrameInfo);
 
 extern "C" {
-    fn fpv_decoder_new(prefer_hardware: i32, err: *mut c_char, err_len: usize) -> *mut RawDecoder;
+    fn fpv_decoder_new_with(
+        prefer_hardware: i32,
+        output_bgra: i32,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> *mut RawDecoder;
     fn fpv_decoder_push(
         d: *mut RawDecoder,
         data: *const u8,
@@ -69,9 +76,22 @@ unsafe impl Send for H264Decoder {}
 
 impl H264Decoder {
     pub fn new(prefer_hardware: bool) -> Result<Self, String> {
+        Self::with_output(prefer_hardware, false)
+    }
+
+    /// `output_bgra`: experimental decoder-side colour conversion (see
+    /// `fpv_decoder_new_with`). Off unless explicitly requested.
+    pub fn with_output(prefer_hardware: bool, output_bgra: bool) -> Result<Self, String> {
         let mut err = [0 as c_char; 256];
         // SAFETY: err is a valid writable buffer of the given length.
-        let raw = unsafe { fpv_decoder_new(prefer_hardware as i32, err.as_mut_ptr(), err.len()) };
+        let raw = unsafe {
+            fpv_decoder_new_with(
+                prefer_hardware as i32,
+                output_bgra as i32,
+                err.as_mut_ptr(),
+                err.len(),
+            )
+        };
         match NonNull::new(raw) {
             Some(raw) => Ok(Self { raw }),
             None => {
@@ -163,4 +183,20 @@ pub fn backend_version() -> String {
 pub fn set_backend_log_level(level: i32) {
     // SAFETY: plain setter.
     unsafe { fpv_decoder_set_log_level(level) }
+}
+
+/// FourCC as text (e.g. "420v", "BGRA"), None if unknown.
+pub fn fourcc_name(code: u32) -> Option<String> {
+    (code != 0).then(|| {
+        code.to_be_bytes()
+            .iter()
+            .map(|&b| if b.is_ascii_graphic() { b as char } else { '?' })
+            .collect()
+    })
+}
+
+/// Environment switch for the colour A/B test: `NOBAIR_DJI_COLOUR=bgra`
+/// selects decoder-side conversion. Anything else keeps NV12 (validated).
+pub fn bgra_requested() -> bool {
+    std::env::var("NOBAIR_DJI_COLOUR").is_ok_and(|v| v.eq_ignore_ascii_case("bgra"))
 }

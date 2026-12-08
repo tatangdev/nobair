@@ -38,6 +38,8 @@ typedef struct FpvFrameInfo {
     /* Wall time spent inside avcodec_send_packet/receive_frame for the access
      * unit that produced this picture, microseconds. */
     int64_t decode_us;
+    /* CoreVideo pixel format of the buffer ('420v', '420f' or 'BGRA'), 0 if unknown. */
+    uint32_t pixel_format;
 } FpvFrameInfo;
 
 typedef struct FpvPushStats {
@@ -55,6 +57,15 @@ typedef void (*FpvFrameCallback)(void *user, void *buffer, const FpvFrameInfo *i
  * hwaccel cannot be created or rejects the stream), 0 = software only.
  * Returns NULL on failure and writes a message to err. */
 FpvDecoder *fpv_decoder_new(int32_t prefer_hardware, char *err, size_t err_len);
+
+/* As fpv_decoder_new. With output_bgra, each hardware-decoded NV12 picture is
+ * converted on the GPU (VTPixelTransferSession) to BGRA using the colour
+ * matrix the stream signals (e.g. BT.709), instead of letting Flutter convert
+ * NV12 with BT.601. EXPERIMENTAL, off by default until a hardware A/B
+ * (docs/architecture/hardware-validation.md). Falls back to NV12 per picture
+ * if the conversion fails. */
+FpvDecoder *fpv_decoder_new_with(int32_t prefer_hardware, int32_t output_bgra, char *err,
+                                 size_t err_len);
 
 /* Feed raw Annex-B bytes in arrival order. Returns 0, or a negative AVERROR
  * for unrecoverable parser failure. Counters are added to *stats. */

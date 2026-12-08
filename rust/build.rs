@@ -90,6 +90,7 @@ fn main() {
     println!("cargo:rustc-link-lib=dylib=avcodec");
     println!("cargo:rustc-link-lib=dylib=avutil");
     println!("cargo:rustc-link-lib=framework=CoreVideo");
+    println!("cargo:rustc-link-lib=framework=VideoToolbox");
     println!("cargo:rustc-link-lib=framework=CoreFoundation");
 
     if env::var("CARGO_FEATURE_SDR").is_ok() {

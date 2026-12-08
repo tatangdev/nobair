@@ -61,6 +61,14 @@ class DiagnosticsPanel extends ConsumerWidget {
             : 'software',
       ),
       ('Resolution', s.width == null ? '—' : '${s.width}×${s.height}'),
+      (
+        'Colour',
+        switch (s.pixelFormat) {
+          null => '—',
+          'BGRA' => 'BGRA · stream matrix (test)',
+          final f => '$f · BT.601 (Flutter)',
+        },
+      ),
       ('Bitrate', fmtBitrate(s.bitrateBps)),
       ('Datagrams/s', fmtNum(s.datagramRate, digits: 0)),
       ('Decoded', '${fmtNum(s.decodedFps)} fps'),

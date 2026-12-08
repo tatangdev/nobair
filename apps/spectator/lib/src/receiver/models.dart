@@ -58,6 +58,7 @@ class SessionStatus {
     this.width,
     this.height,
     this.hardwareDecoding,
+    this.pixelFormat,
     this.datagrams = 0,
     this.bytes = 0,
     this.filteredDatagrams = 0,
@@ -94,6 +95,11 @@ class SessionStatus {
   final int? width;
   final int? height;
   final bool? hardwareDecoding;
+
+  /// Buffer format handed to the display: "420v" (NV12, Flutter converts
+  /// with BT.601) or "BGRA" (converted in the decoder with the stream's
+  /// own matrix; experimental, NOBAIR_DJI_COLOUR=bgra).
+  final String? pixelFormat;
   final int datagrams;
   final int bytes;
   final int filteredDatagrams;
@@ -138,6 +144,7 @@ class SessionStatus {
       width: oi('width'),
       height: oi('height'),
       hardwareDecoding: j['hardware_decoding'] as bool?,
+      pixelFormat: j['pixel_format'] as String?,
       datagrams: i('datagrams'),
       bytes: i('bytes'),
       filteredDatagrams: i('filtered_datagrams'),

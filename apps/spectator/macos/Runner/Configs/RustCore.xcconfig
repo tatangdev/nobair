@@ -28,7 +28,7 @@ SWIFT_OBJC_BRIDGING_HEADER = Runner/Runner-Bridging-Header.h
 // global symbols through Release dead-stripping: the fpv_receiver_* functions
 // are referenced only by Dart at runtime (@Native, resolved from the
 // process), so the linker cannot see them as used.
-OTHER_LDFLAGS = $(inherited) -Wl,-export_dynamic -force_load $(FPV_RUST_DIR)/target/release/libfpv_core.a -L$(FPV_FFMPEG_DIR)/lib -lavcodec -lavutil $(FPV_SDR_LDFLAGS_$(NOBAIR_SDR)) -framework CoreVideo -framework CoreFoundation
+OTHER_LDFLAGS = $(inherited) -Wl,-export_dynamic -force_load $(FPV_RUST_DIR)/target/release/libfpv_core.a -L$(FPV_FFMPEG_DIR)/lib -lavcodec -lavutil $(FPV_SDR_LDFLAGS_$(NOBAIR_SDR)) -framework CoreVideo -framework CoreFoundation -framework VideoToolbox
 
 // Apple Silicon only for now: the Rust core and development FFmpeg are
 // built for arm64. A universal build needs an x86_64 Rust target and FFmpeg.

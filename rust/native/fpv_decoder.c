@@ -25,6 +25,7 @@
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
+#include <VideoToolbox/VideoToolbox.h>
 #endif
 
 struct FpvDecoder {
@@ -35,11 +36,17 @@ struct FpvDecoder {
     AVFrame *frame;
     AVBufferRef *hw_device;
     int prefer_hardware;
+    int output_bgra;
     int hardware_active;
 #ifdef __APPLE__
     CVPixelBufferPoolRef sw_pool;
     int sw_pool_w, sw_pool_h;
     OSType sw_pool_fmt; /* video- or full-range NV12 */
+    /* Experimental BT.709-correct path (output_bgra): GPU colour conversion
+     * of the decoded NV12 picture into BGRA, honouring its colour tags. */
+    VTPixelTransferSessionRef xfer;
+    CVPixelBufferPoolRef bgra_pool;
+    int bgra_pool_w, bgra_pool_h;
 #endif
 };
 
@@ -87,12 +94,18 @@ static int open_codec(FpvDecoder *d, char *err, size_t err_len) {
 }
 
 FpvDecoder *fpv_decoder_new(int32_t prefer_hardware, char *err, size_t err_len) {
+    return fpv_decoder_new_with(prefer_hardware, 0, err, err_len);
+}
+
+FpvDecoder *fpv_decoder_new_with(int32_t prefer_hardware, int32_t output_bgra, char *err,
+                                 size_t err_len) {
     FpvDecoder *d = av_mallocz(sizeof *d);
     if (!d) {
         set_err(err, err_len, "out of memory", 0);
         return NULL;
     }
     d->prefer_hardware = prefer_hardware;
+    d->output_bgra = output_bgra;
     d->codec = avcodec_find_decoder(AV_CODEC_ID_H264);
     if (!d->codec) {
         set_err(err, err_len, "libavcodec was built without an H.264 decoder", 0);
@@ -178,6 +191,50 @@ static CVPixelBufferRef sw_to_pixel_buffer(FpvDecoder *d, const AVFrame *f) {
 }
 #endif
 
+#ifdef __APPLE__
+/* NV12 (tagged by VideoToolbox with the stream's matrix, e.g. BT.709) ->
+ * IOSurface BGRA through VTPixelTransferSession, which reads those tags.
+ * Flutter then shows BGRA as is, instead of converting NV12 with BT.601.
+ * Costs one GPU conversion pass and a larger buffer per picture. Returns a
+ * +1 buffer, or NULL (caller keeps the NV12 picture). */
+static CVPixelBufferRef to_bgra(FpvDecoder *d, CVPixelBufferRef src) {
+    if (!d->xfer && VTPixelTransferSessionCreate(NULL, &d->xfer) != noErr) {
+        d->xfer = NULL;
+        return NULL;
+    }
+    int w = (int)CVPixelBufferGetWidth(src), h = (int)CVPixelBufferGetHeight(src);
+    if (!d->bgra_pool || d->bgra_pool_w != w || d->bgra_pool_h != h) {
+        if (d->bgra_pool) CVPixelBufferPoolRelease(d->bgra_pool);
+        d->bgra_pool = NULL;
+        OSType fmt = kCVPixelFormatType_32BGRA;
+        CFMutableDictionaryRef attrs = CFDictionaryCreateMutable(
+            NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CFDictionaryRef empty = CFDictionaryCreate(NULL, NULL, NULL, 0,
+            &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CFNumberRef nw = CFNumberCreate(NULL, kCFNumberIntType, &w);
+        CFNumberRef nh = CFNumberCreate(NULL, kCFNumberIntType, &h);
+        CFNumberRef nf = CFNumberCreate(NULL, kCFNumberSInt32Type, &fmt);
+        CFDictionarySetValue(attrs, kCVPixelBufferWidthKey, nw);
+        CFDictionarySetValue(attrs, kCVPixelBufferHeightKey, nh);
+        CFDictionarySetValue(attrs, kCVPixelBufferPixelFormatTypeKey, nf);
+        CFDictionarySetValue(attrs, kCVPixelBufferIOSurfacePropertiesKey, empty);
+        CFDictionarySetValue(attrs, kCVPixelBufferMetalCompatibilityKey, kCFBooleanTrue);
+        CVPixelBufferPoolCreate(NULL, NULL, attrs, &d->bgra_pool);
+        CFRelease(nw); CFRelease(nh); CFRelease(nf); CFRelease(empty); CFRelease(attrs);
+        d->bgra_pool_w = w;
+        d->bgra_pool_h = h;
+        if (!d->bgra_pool) return NULL;
+    }
+    CVPixelBufferRef dst = NULL;
+    if (CVPixelBufferPoolCreatePixelBuffer(NULL, d->bgra_pool, &dst) != kCVReturnSuccess) return NULL;
+    if (VTPixelTransferSessionTransferImage(d->xfer, src, dst) != noErr) {
+        CVPixelBufferRelease(dst);
+        return NULL;
+    }
+    return dst;
+}
+#endif
+
 static void drain(FpvDecoder *d, int64_t decode_us, FpvFrameCallback cb, void *user,
                   FpvPushStats *st) {
     for (;;) {
@@ -200,12 +257,14 @@ static void drain(FpvDecoder *d, int64_t decode_us, FpvFrameCallback cb, void *u
 #ifdef __APPLE__
         if (d->frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
             CVPixelBufferRef pb = (CVPixelBufferRef)d->frame->data[3];
-            if (pb) buffer = (void *)CVPixelBufferRetain(pb);
+            if (pb && d->output_bgra) buffer = (void *)to_bgra(d, pb);
+            if (pb && !buffer) buffer = (void *)CVPixelBufferRetain(pb);
             info.hardware = 1;
         } else {
             buffer = (void *)sw_to_pixel_buffer(d, d->frame);
             info.hardware = 0;
         }
+        if (buffer) info.pixel_format = CVPixelBufferGetPixelFormatType((CVPixelBufferRef)buffer);
 #endif
         d->hardware_active = info.hardware;
         av_frame_unref(d->frame);
@@ -275,6 +334,11 @@ void fpv_decoder_free(FpvDecoder *d) {
     av_buffer_unref(&d->hw_device);
 #ifdef __APPLE__
     if (d->sw_pool) CVPixelBufferPoolRelease(d->sw_pool);
+    if (d->bgra_pool) CVPixelBufferPoolRelease(d->bgra_pool);
+    if (d->xfer) {
+        VTPixelTransferSessionInvalidate(d->xfer);
+        CFRelease(d->xfer);
+    }
 #endif
     av_free(d);
 }
@@ -326,5 +390,26 @@ long fpv_buffer_retain_count(void *buffer) {
 #else
     (void)buffer;
     return 0;
+#endif
+}
+
+/* Tests only: read one BGRA pixel. Returns 0 on success, -1 if the buffer is
+ * not BGRA or the position is outside it. */
+int32_t fpv_buffer_read_bgra_for_test(void *buffer, int32_t x, int32_t y, uint8_t out[4]) {
+#ifdef __APPLE__
+    CVPixelBufferRef pb = (CVPixelBufferRef)buffer;
+    if (!pb || CVPixelBufferGetPixelFormatType(pb) != kCVPixelFormatType_32BGRA) return -1;
+    if (x < 0 || y < 0 || (size_t)x >= CVPixelBufferGetWidth(pb) ||
+        (size_t)y >= CVPixelBufferGetHeight(pb))
+        return -1;
+    CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+    const uint8_t *p = (const uint8_t *)CVPixelBufferGetBaseAddress(pb) +
+                       (size_t)y * CVPixelBufferGetBytesPerRow(pb) + (size_t)x * 4;
+    memcpy(out, p, 4);
+    CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+    return 0;
+#else
+    (void)buffer; (void)x; (void)y; (void)out;
+    return -1;
 #endif
 }

@@ -49,6 +49,8 @@ struct Shared {
     height: AtomicU32,
     /// 0 = unknown yet, 1 = software, 2 = hardware (from the last picture).
     hardware: AtomicU32,
+    /// FourCC of the last picture's buffer (0 = none yet).
+    pixel_format: AtomicU32,
     /// Nanoseconds since session start; NONE = never.
     last_datagram_ns: AtomicU64,
     last_frame_ns: AtomicU64,
@@ -85,6 +87,8 @@ pub struct Snapshot {
     /// Some(true) only when the last picture came out of the hardware
     /// decoder as a GPU buffer (not merely because it was requested).
     pub hardware_decoding: Option<bool>,
+    /// Pixel format of the last picture ("420v" NV12 video range, "BGRA").
+    pub pixel_format: Option<String>,
     pub datagrams: u64,
     pub bytes: u64,
     pub filtered_datagrams: u64,
@@ -126,6 +130,7 @@ impl Snapshot {
             width: None,
             height: None,
             hardware_decoding: None,
+            pixel_format: None,
             datagrams: 0,
             bytes: 0,
             filtered_datagrams: 0,
@@ -189,7 +194,7 @@ impl Session {
         decoder::set_backend_log_level(-8); // quiet; errors are counted instead
         let socket = udp::bind(config, timeouts.poll).map_err(|e| e.to_string())?;
         let listen = socket.local_addr().map_err(|e| e.to_string())?;
-        let mut dec = H264Decoder::new(config.prefer_hardware)?;
+        let mut dec = H264Decoder::with_output(config.prefer_hardware, decoder::bgra_requested())?;
 
         presenter.clear();
         let c = presenter.counters();
@@ -311,6 +316,7 @@ impl Session {
                 2 => Some(true),
                 _ => None,
             },
+            pixel_format: decoder::fourcc_name(s.pixel_format.load(ld)),
             datagrams,
             bytes,
             filtered_datagrams: s.filtered.load(ld),
@@ -444,6 +450,7 @@ fn decode_loop(
                     s.height.store(f.info.height.max(0) as u32, ld);
                     s.hardware
                         .store(if f.info.hardware != 0 { 2 } else { 1 }, ld);
+                    s.pixel_format.store(f.info.pixel_format, ld);
                     if f.info.hardware != 0 {
                         s.hardware_frames.fetch_add(1, ld);
                     }
