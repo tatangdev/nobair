@@ -37,6 +37,8 @@ ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultr
 - `cd apps/spectator && flutter test`
 - DJI research: see `research/dji/README.md`.
 
+**Licence:** GPL-2.0-or-later (see `LICENSE`). Released builds are distributed under GPL-2.0, because the analog receiver builds on GPL-2.0-only components (Kepyur, wifi-sdr). If you share a build, share its source too.
+
 **Docs:**
 - `CLAUDE.md`: project rules, scope and architecture summary.
 - `docs/architecture/`: architecture overview, ADR-0001 (media pipeline), ADR-0002 (Flutter↔Rust boundary), packaging and licensing, hardware validation plan.

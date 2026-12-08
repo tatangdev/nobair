@@ -15,7 +15,7 @@ Priorities, in order:
 
 Up to two feeds at once (user decision, 2026-12-08): at most **1 DJI** (Cosmostreamer) **and 1 analog/HDZero** (USB SDR adapter), shown side by side (default), single or picture-in-picture. No other multiview.
 
-The analog/HDZero receiver should reach feature parity with Kepyur (https://github.com/gilankpam/kepyur, GPL-2.0): scan, tune manually, link readout, fading stripes, last frame kept dimmed on loss, colour filter, diversity, HDZero format. **Reusing Kepyur/wifi-sdr code makes distributions GPL-2.0 bound; get the user's licence decision before integrating any of it.**
+The analog/HDZero receiver should reach feature parity with Kepyur (https://github.com/gilankpam/kepyur, GPL-2.0): scan, tune manually, link readout, fading stripes, last frame kept dimmed on loss, colour filter, diversity, HDZero format. The project licence (below) allows reusing Kepyur/wifi-sdr code: keep their copyright notices and attribution, and record what was reused and from which commit.
 
 UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWpPnKKJVVQyHgtKI3fx), summary in `docs/design/ux-notes.md`.
 
@@ -118,10 +118,17 @@ Adopted from Mornye's CONTRIBUTING.md ("Code and Commit Style", read 2026-12-08)
 - **Git:** don't commit, push, publish or open PRs without approval. Don't post, comment, contact maintainers or interact with public issues.
 - **Don't claim anything you haven't run or seen.** No success claims from detection, ACKs, mock or fixture video. Report failures and skips as they are.
 
+## Licence (user decision, 2026-12-08)
+- Our own code is **GPL-2.0-or-later** (`LICENSE`). Every new source file starts with `SPDX-License-Identifier: GPL-2.0-or-later`.
+- Distributed builds are a combined work under **GPL-2.0**, because wifi-sdr is GPL-2.0-only. Whoever shares a build must also make the matching source available.
+- **Shipped FFmpeg must be LGPL-2.1-or-later:** no `--enable-version3`, no `--enable-gpl` extras such as x264/x265, no nonfree. LGPL-3 is not compatible with GPL-2.0-only. Homebrew FFmpeg stays development-only.
+- **iOS App Store distribution conflicts with the GPL.** Raise it before any iOS/iPadOS phase.
+- Changing the licence needs the user.
+
 ## Research and engineering discipline
 - **Record for sources:** URL, commit or tag, path or section, date checked, license.
 - **Keep these separate:** observed, upstream-reported, inference, hypothesis and failed tests.
-- **Before copying code:** review its license and NOTICE and keep attribution. GPL and LGPL components carry distribution obligations. The project license is undecided: no relicensing or license choice without the user. Never copy proprietary DJI firmware or app binaries.
+- **Before copying code:** review its license and NOTICE and keep attribution. GPL and LGPL components carry distribution obligations. Only add dependencies whose licences are compatible with GPL-2.0 (Apache-2.0 and LGPL-3/GPL-3-only code are not). Never copy proprietary DJI firmware or app binaries.
 - **Never commit:** credentials, device serials, private footage, raw captures (`captures/`), proprietary binaries or unrelated logs. Fixtures must be synthetic or explicitly redistributable.
 - **Changes:** short and reviewable, with tests. Document important decisions and trade-offs as ADRs.
 - **Native code:** bounded timeouts, explicit cleanup on stop, crash and disconnect.

@@ -1,6 +1,6 @@
 # Native dependencies, packaging and licensing
 
-Status 2026-12-08. **Nothing here is a final project license decision.** That decision is the user's.
+Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user decision, 2026-12-08). Distributed builds are GPL-2.0 because the planned analog receiver (Kepyur/wifi-sdr) is GPL-2.0-only.
 
 ## Development requirements (this Mac)
 
@@ -28,18 +28,20 @@ Status 2026-12-08. **Nothing here is a final project license decision.** That de
 | Component | License | Note |
 |---|---|---|
 | Homebrew FFmpeg 9.1 | **GPL-3.0** (`--enable-gpl --enable-version3`, links x264/x265) | Never ship this build. |
-| A minimal FFmpeg build, configured without `--enable-gpl` and without `--enable-nonfree` | LGPL-2.1+ (or LGPL-3.0 with `--enable-version3`) | Intended shipping configuration. |
+| A minimal FFmpeg build, configured without `--enable-gpl` and without `--enable-nonfree` | LGPL-2.1+ | Intended shipping configuration. Never add `--enable-version3`: LGPL-3 is incompatible with GPL-2.0-only. |
+| FPV Spectator (our code) | GPL-2.0-or-later | `LICENSE`. Distributed builds are GPL-2.0. |
+| Kepyur / wifi-sdr (planned analog receiver) | GPL-2.0 / GPL-2.0-only | Allowed under the project licence. Keep notices and record reused commits. |
 | Flutter engine/framework | BSD-3-Clause | |
 | flutter_riverpod / riverpod | MIT | |
 | shared_preferences (+ platform packages) | BSD-3-Clause | |
-| Mornye (architectural reference only) | LGPL-3.0 | **No code copied.** |
+| Mornye (architectural reference only) | LGPL-3.0 | **No code copied.** Copying is not possible either: LGPL-3 is incompatible with GPL-2.0-only. |
 | media_kit / libmpv-darwin-build (evaluated, not used) | MIT scripts; LGPL/GPL binaries by flavor | Not a dependency. |
 
-**LGPL implications to decide later:**
+**FFmpeg (LGPL) obligations:**
 - Ship FFmpeg as **dynamic** libraries inside the app bundle. This is the simplest way to meet LGPL relinking.
 - Include the FFmpeg license and notices, plus the exact source and configure line used.
 - Static linking would add relinking obligations.
-- These obligations apply whatever the final project license is.
+- **GPL-2.0 compatibility:** the shipped FFmpeg must be LGPL-2.1-or-later. That means configuring **without** `--enable-version3`, because LGPL-3 cannot be combined with GPL-2.0-only code, and without `--enable-gpl` or `--enable-nonfree`.
 
 ## Planned shipping build (not implemented in Phase 2A)
 
@@ -47,7 +49,7 @@ Status 2026-12-08. **Nothing here is a final project license decision.** That de
    - `--disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect`
    - `--enable-decoder=h264 --enable-parser=h264 --enable-hwaccel=h264_videotoolbox`
    - `--enable-videotoolbox --enable-shared --disable-static`
-   - no GPL and no nonfree.
+   - no GPL, no nonfree, and **no `--enable-version3`** (keeps it LGPL-2.1-or-later, compatible with GPL-2.0).
 
    Only libavcodec and libavutil are needed. The expected size is a few MB. Downloading the source needs user approval.
 2. **Bundling.** Copy both dylibs to `fpv_spectator.app/Contents/Frameworks/` and set install names to `@rpath/...`, with the Runner rpath `@executable_path/../Frameworks`. Point `FPV_FFMPEG_DIR` at the build output.
