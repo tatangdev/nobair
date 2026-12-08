@@ -39,7 +39,7 @@ Licence details, pinned revisions and redistribution notes are in [docs/third-pa
 - **How Nobair uses it:**
   - wifi-sdr's submodule. wifi-sdr pins snokvist's fork, https://github.com/snokvist/devourer (branch `pr/band-change-antenna`).
   - Compiled unmodified.
-  - It includes Realtek firmware images for the RTL8822B/C/E chips. See the licence notes.
+  - It includes **Realtek** firmware and register tables for the RTL8822B/C/E chips, taken from Realtek's Linux drivers (Copyright Realtek Corporation). The 8822B firmware is identical to the one Realtek publishes through linux-firmware. See [docs/firmware-inventory.md](docs/firmware-inventory.md).
 
 ### Cosmostreamer
 
@@ -62,7 +62,7 @@ Licence details, pinned revisions and redistribution notes are in [docs/third-pa
 ## Libraries and frameworks
 
 - **libusb:** USB access for the analog/HDZero receiver. https://libusb.info/ (LGPL-2.1-or-later). Development builds link Homebrew's copy.
-- **Flutter** and **Dart**: the app framework and language. https://flutter.dev/ (BSD-3-Clause). Flutter bundles its own licence notices for the engine and the Material Icons font.
+- **Flutter** and **Dart**: the app framework and language. https://flutter.dev/ (BSD-3-Clause). Flutter bundles its own licence notices for the engine and Dart packages. The **Material Icons** font (Google) ships with its own licence file in the Flutter SDK; it is not in Flutter's notices file.
 - **Riverpod** (`flutter_riverpod`, `riverpod`): app state. https://riverpod.dev/ (MIT), by Remi Rousselet and contributors.
 - **shared_preferences**: saved settings. Part of the Flutter packages (BSD-3-Clause).
 - **Apple frameworks**: VideoToolbox, CoreVideo, Metal (through Flutter) and the macOS SDK.

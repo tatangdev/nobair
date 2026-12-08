@@ -85,6 +85,7 @@ third_party/kepyur/      pinned submodule (GPL-2.0): analog/HDZero receiver, wif
 docs/architecture/       ADRs, packaging, hardware validation
 docs/third-party-licenses.md   licence inventory + redistribution blockers
 docs/upstream-contributions.md possible upstream patches (none sent)
+docs/firmware-inventory.md     Realtek firmware compiled into the analog build
 docs/research/           Phase 1 conclusion (historical)
 docs/prompts/            kickoff prompts
 scripts/                 build-rust-core.sh

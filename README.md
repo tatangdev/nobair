@@ -114,6 +114,7 @@ ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultr
 
 - [docs/architecture/](docs/architecture/README.md): how it works, design decisions (ADRs), hardware validation.
 - [docs/third-party-licenses.md](docs/third-party-licenses.md): licence inventory and what a release still needs.
+- [docs/firmware-inventory.md](docs/firmware-inventory.md): the Realtek firmware inside the analog receiver.
 - [docs/architecture/packaging.md](docs/architecture/packaging.md): build dependencies and the plan for a redistributable FFmpeg.
 - [docs/upstream-contributions.md](docs/upstream-contributions.md): small macOS changes that could help upstream projects.
 - [CLAUDE.md](CLAUDE.md): working rules for the AI assistant (and a compact project summary).
