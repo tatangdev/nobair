@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """H1: bounded MI04 heartbeat + identity exchange (PC mode, Mac = USB host).
 
 Exactly two requests, both documented for Goggles 2 by goggles-bridge

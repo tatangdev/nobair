@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* C ABI of the FPV Spectator Rust core (rust/src/ffi.rs). */
 #ifndef FPV_CORE_H
 #define FPV_CORE_H

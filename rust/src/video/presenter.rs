@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Latest-frame mailbox between the decode thread and the platform texture.
 //!
 //! The decoder must see every compressed access unit (reference state), but

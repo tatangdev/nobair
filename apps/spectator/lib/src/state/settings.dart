@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 import 'dart:io' show InternetAddress;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';

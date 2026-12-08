@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Byte-exact regression fixtures from our own Goggles 2 runs (OBS-LOCAL, 2026-12-07).
 
 Frames below were transmitted to / received from our G2 (fw 01.13, O4 Pro) during

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Synthetic USB descriptor builders for offline tests.
 
 The layout mirrors the *publicly documented* Goggles 2 PC-mode interface map

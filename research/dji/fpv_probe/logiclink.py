@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Offline LogicLink demultiplexer (mobile-transport framing). Pure; no USB.
 
 Header, as reconciled in docs/research/logiclink-and-registration.md:

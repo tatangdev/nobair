@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """PyUSB transport for MI04. Used only by `handshake --execute` (approval-gated).
 
 Allowed operations: claim interface 4, bulk OUT 0x04, bulk IN 0x85, release.

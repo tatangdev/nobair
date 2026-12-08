@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! The C ABI of the core. Two consumers, one boundary:
 //!
 //! * Dart (`dart:ffi`) for the control plane: start, stop, status.

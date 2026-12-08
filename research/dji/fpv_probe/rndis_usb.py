@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """R1: userspace RNDIS link over PyUSB, plus the bounded R1a / R1b runners.
 
 USB operations performed (only with --execute, only after user approval):

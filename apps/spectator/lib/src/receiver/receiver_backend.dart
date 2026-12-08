@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';

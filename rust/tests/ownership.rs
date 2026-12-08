@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Reference ownership of platform buffers through the presenter.
 #![cfg(target_os = "macos")]
 

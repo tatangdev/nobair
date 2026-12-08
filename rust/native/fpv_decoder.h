@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * fpv_decoder: narrow C boundary around libavcodec for live H.264.
  *

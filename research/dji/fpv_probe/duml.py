@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """DUML V1 frame codec and stream splitter. Pure; no USB.
 
 Layout (goggles-bridge docs/research/MOBILE_PROTOCOL.md:27-45, third-eye

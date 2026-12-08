@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Bounded, pure-Python USB descriptor model and raw configuration parser.
 
 Everything here works on plain data. No USB access happens in this module.

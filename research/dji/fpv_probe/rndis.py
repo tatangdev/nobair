@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Pure RNDIS / Ethernet / IPv4-UDP / DJI live-view session codec (R1). No USB here.
 
 Written for this project from public documentation:

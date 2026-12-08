@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Command-line interface. JSON on stdout, diagnostics on stderr.
 
 Exit codes:

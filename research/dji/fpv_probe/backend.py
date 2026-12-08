@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Device enumeration backends.
 
 PyUsbBackend reads only descriptors that libusb caches at enumeration. It

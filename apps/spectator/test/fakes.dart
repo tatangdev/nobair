@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:fpv_spectator/src/receiver/models.dart';
 import 'package:fpv_spectator/src/receiver/receiver_backend.dart';

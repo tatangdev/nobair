@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Hardware-independent session tests over localhost UDP with synthetic
 //! fixtures. No Cosmostreamer, goggles or network access needed.
 

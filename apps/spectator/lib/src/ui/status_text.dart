@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 import '../receiver/models.dart';
 import '../state/session.dart';
 

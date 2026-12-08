@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpv_spectator/src/receiver/models.dart';
 import 'package:fpv_spectator/src/state/settings.dart';

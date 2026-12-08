@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 String fmtBitrate(double? bps) {
   if (bps == null) return '—';
   if (bps >= 1e6) return '${(bps / 1e6).toStringAsFixed(1)} Mbit/s';

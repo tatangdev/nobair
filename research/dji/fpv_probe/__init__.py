@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """fpv_probe: read-only USB descriptor discovery for DJI Goggles 2 research.
 
 This package never writes to a USB device. It does not open devices, set

@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Passive, read-only snapshot of macOS USB + network state for the Phase 1 bench log.
 # Usage: scripts/capture_usb_state.sh LABEL [SESSION_DIR]
 #   LABEL        e.g. 0-baseline, 1-usbc-usbc, 2-usba-adapter

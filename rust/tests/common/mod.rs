@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+// SPDX-License-Identifier: GPL-2.0-or-later
 use std::net::UdpSocket;
 use std::path::PathBuf;
 use std::thread::sleep;

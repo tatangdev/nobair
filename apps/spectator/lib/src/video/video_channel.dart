@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 import 'package:flutter/services.dart';
 
 /// Platform side of the video viewport (macos/Runner/VideoTexturePlugin.swift).

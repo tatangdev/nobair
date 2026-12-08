@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! FPV Spectator shared core: receiver sessions, network acquisition,
 //! decode orchestration and diagnostics.
 //!

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Rolling-window rates and receiver state derivation. Pure and testable.
 
 use std::collections::VecDeque;

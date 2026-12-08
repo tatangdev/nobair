@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """H2b stage A: answer ONE goggles `00/81` identity probe on PC-mode MI04.
 
 Question: does the mobile identity state machine progress on PC MI04? On

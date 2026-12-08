@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! One receiver session: a network thread and a decode thread.
 //!
 //! ```text

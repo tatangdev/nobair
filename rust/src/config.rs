@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Receiver configuration and validation.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

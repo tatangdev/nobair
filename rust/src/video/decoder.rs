@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Safe wrapper around the C decoder shim (`native/fpv_decoder.c`).
 //!
 //! FFmpeg owns Annex-B parsing, access-unit assembly and decoding. This module

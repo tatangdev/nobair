@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Builds the Rust core static library (rust/target/release/libfpv_core.a).
 # Called by the Xcode "Build Rust core" phase and usable by hand.
 # Xcode script phases do not inherit the login shell PATH, so look for cargo

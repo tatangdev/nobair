@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Compiles the C decoder shim and links FFmpeg (libavcodec, libavutil).
 //!
 //! FFmpeg location (build time only):

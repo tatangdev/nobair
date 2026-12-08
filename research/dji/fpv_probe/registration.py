@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """H2b stage B: identity exchange + DJI Fly-style registration on PC-mode MI04.
 
 Sequence (all from `10/1`; mobile uses `2/0`, which PC mode did not answer upstream):

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Receiver session control. One session at a time, process-wide.
 
 use std::net::IpAddr;

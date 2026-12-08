@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 //! Owned reference to a platform video buffer.
 //!
 //! macOS: an IOSurface-backed `CVPixelBufferRef` (NV12) produced by

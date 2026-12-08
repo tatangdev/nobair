@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 /// Plain Dart models for the receiver control plane. They mirror the JSON
 /// produced by the Rust core (`rust/src/ffi.rs`) and never carry video.
 library;

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Classify discovered devices against upstream-reported DJI USB profiles.
 
 Profiles here are *references from upstream sources*, not assumptions about
