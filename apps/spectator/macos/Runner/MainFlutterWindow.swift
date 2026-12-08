@@ -15,7 +15,8 @@ class MainFlutterWindow: NSWindow {
     self.title = "Nobair"
     self.minSize = NSSize(width: 960, height: 600)
     // Unified toolbar: Flutter draws under the transparent title bar; the
-    // traffic lights sit over the left of our toolbar (84 px reserved).
+    // traffic lights sit over the left of our toolbar (76 px reserved,
+    // none in fullscreen where macOS hides them).
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
     self.styleMask.insert(.fullSizeContentView)

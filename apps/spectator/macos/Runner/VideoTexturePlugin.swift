@@ -79,6 +79,25 @@ final class VideoTexturePlugin: NSObject, FlutterPlugin {
       name: "fpv_spectator/video", binaryMessenger: registrar.messenger)
     let plugin = VideoTexturePlugin(registry: registrar.textures, window: window)
     registrar.addMethodCallDelegate(plugin, channel: channel)
+    plugin.observeFullScreen(channel: channel)
+  }
+
+  private var observers: [NSObjectProtocol] = []
+
+  /// Tell Flutter when fullscreen starts or ends (at the start of the
+  /// transition), so the toolbar can drop the space for the window controls.
+  private func observeFullScreen(channel: FlutterMethodChannel) {
+    guard let window else { return }
+    let center = NotificationCenter.default
+    for (name, value) in [
+      (NSWindow.willEnterFullScreenNotification, true),
+      (NSWindow.willExitFullScreenNotification, false),
+    ] {
+      observers.append(
+        center.addObserver(forName: name, object: window, queue: .main) { _ in
+          channel.invokeMethod("fullScreenChanged", arguments: value)
+        })
+    }
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -135,6 +154,7 @@ final class VideoTexturePlugin: NSObject, FlutterPlugin {
   }
 
   deinit {
+    observers.forEach(NotificationCenter.default.removeObserver)
     for (source, slot) in slots {
       fpv_texture_set_frame_callback(source, nil, nil)
       registry.unregisterTexture(slot.id)

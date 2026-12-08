@@ -39,21 +39,26 @@ class AppToolbar extends ConsumerWidget {
       child: child,
     );
 
+    // macOS convention: the app name follows the window controls. In
+    // fullscreen those are hidden, so drop their space and the name (the
+    // video is the point there).
+    final fullScreen = ref.watch(fullScreenProvider);
     return Container(
       height: 52,
-      padding: const EdgeInsets.only(left: 84, right: 12),
+      padding: EdgeInsets.only(left: fullScreen ? 20 : 76, right: 12),
       decoration: const BoxDecoration(
         color: Color(0xEB121417),
         border: Border(bottom: BorderSide(color: C.border)),
       ),
       child: Row(
         children: [
-          dragArea(
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Nobair', style: T.window),
+          if (!fullScreen)
+            dragArea(
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Nobair', key: ValueKey('window-title'), style: T.window),
+              ),
             ),
-          ),
           Expanded(child: dragArea(const SizedBox.expand())),
           Opacity(
             opacity: both ? 1 : 0.4,

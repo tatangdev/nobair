@@ -275,4 +275,26 @@ void main() {
     expect(sdr.calls.skip(before.length).where((x) => x.startsWith('watch')), isEmpty, reason: 'no tune cell pressed');
     await t.pump(const Duration(seconds: 4));
   });
+
+  testWidgets('fullscreen drops the window title and its window-controls space', (t) async {
+    await pump(t, FakeBackend());
+    Future<void> send(bool fs) async {
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'fpv_spectator/video',
+        const StandardMethodCodec().encodeMethodCall(MethodCall('fullScreenChanged', fs)),
+        (_) {},
+      );
+      await t.pump();
+    }
+
+    final title = find.byKey(const ValueKey('window-title'));
+    expect(title, findsOneWidget);
+    final windowedX = t.getTopLeft(find.byKey(const ValueKey('layout-switcher'))).dx;
+    await send(true);
+    expect(title, findsNothing, reason: 'no title in fullscreen');
+    await send(false);
+    expect(title, findsOneWidget, reason: 'title back when windowed');
+    expect(t.getTopLeft(find.byKey(const ValueKey('layout-switcher'))).dx, windowedX);
+    await t.pump(const Duration(seconds: 1));
+  });
 }
