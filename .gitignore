@@ -24,3 +24,12 @@ research/dji/local/
 .DS_Store
 .idea/
 .vscode/
+
+# Rust build output
+rust/target/
+
+# Synthetic, redistributable test fixtures (see rust/tests/fixtures/README.md)
+!rust/tests/fixtures/*.h264
+
+# Local developer overrides (e.g. FPV_FFMPEG_DIR)
+apps/spectator/macos/Runner/Configs/RustCore.local.xcconfig

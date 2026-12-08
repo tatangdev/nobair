@@ -1,53 +1,124 @@
-# FPV Spectator — project instructions
+# FPV Spectator: project instructions
 
 ## Mission
-Build an offline, native Apple Silicon macOS spectator viewer for group FPV flying. The MacBook is a spectator screen, never the pilot's primary flight display. Working name: FPV Spectator (provisional).
+Build a lightweight, offline, cross-platform FPV **spectator** application, so a group can watch live FPV video together on a computer instead of crowding around a phone. Later, other community members should be able to use it on their own machines, including Windows. The app is a spectator display, **never the pilot's primary flight display**. Working name: FPV Spectator (provisional).
 
-Primary hardware: MacBook Air M2 (16 GB RAM), DJI Goggles 2 with stock firmware, existing Cosmostreamer Pi for optional reference/control tests, and an ordered TP-Link Archer T4U (target V3, actual revision unverified until delivery). Record exact macOS/Xcode versions, goggles firmware and paired air unit before testing. Do not infer the air unit is O3.
+Priorities, in order:
+1. Minimal added latency.
+2. Reliable, smooth live playback.
+3. Simple outdoor setup.
+4. Low resource use.
+5. Fully offline.
+6. Cross-platform portability.
+7. Extensible to other receiver types.
+8. A clean, consistent UX.
 
-## Current assignment (Phase 1 only)
-Investigate direct USB live-video output from Goggles 2 to macOS. Produce reproducible evidence, not promises. Read `docs/research/dji-goggles-2.md` before touching hardware. The milestone is a valid, live, locally captured H.264 stream that can be decoded independently on macOS, with the Mac directly connected to the goggles and normal macOS security intact. A negative result with documented blockers is acceptable. Do not claim success based on device detection, a DUML ACK, simulator video input, or fixture playback.
+One receiver and one feed at a time: no multiview.
 
-Do not implement analog, HDZero, Goggles 3, GUI, recording, OBS integration, network streaming or other future features in this phase. Existing Pi/network/phone routes are optional controls only, not proof of direct reception. Do not post, comment, open issues/PRs, contact maintainers, or publish the project. Read public sources passively.
+## Hardware
+- MacBook Air M2 (16 GB), macOS 27.2.1, Xcode 27.2.
+- DJI Goggles 2 (fw 01.13.00.00) paired with a DJI O4 Air Unit Pro (fw 01.00.07.00).
+- Raspberry Pi 4B running Cosmostreamer. TP-Link Archer T4U ordered; its revision is unverified until delivery.
 
-## Agreed architecture
-- Native Swift + SwiftUI, Apple Silicon first; AppKit when needed for windows/fullscreen. Establish the actual minimum supported macOS after inspecting the host and API requirements; no unnecessary version constraint now.
-- Swift concurrency for session lifecycle; libusb 1.0 via a small C interoperability layer for host-mode USB, if proven feasible. Do not assume libusb supports device/gadget mode. Keep dependency installation explicit and user-approved.
-- Python 3 + PyUSB for isolated, disposable protocol probes; use a local virtual environment. Port only successful behavior into Swift. ffprobe/ffplay or equivalent local tools for initial validation, not a required runtime dependency of the future app.
-- VideoToolbox + CoreVideo for digital decode; start with a simple native sample-buffer display or equivalent. Use MetalKit only if profiling or layout requirements warrant it. Keep USB and decode off the UI thread; bound frame queues and drop stale display frames. Do not arbitrarily discard compressed interframes needed for decoder state; recover at valid random-access frames when necessary.
-- Analog later: native C/C++ Kepyur DSP, wifi-sdr/Devourer as verified by upstream; Swift interoperability through a narrow C ABI. Raw IQ stays native; emit timestamped frames, not IQ through UI bindings. Validate the T4U in upstream Kepyur first. No analog scaffolding yet.
-- Future optional sources: AVFoundation UVC, Goggles 3, HDZero, Cosmostreamer network stream. No accounts, backend server, DB, Electron, Node runtime, Docker or cloud dependency for the app.
-- SwiftPM for modules and CLI, Xcode for the app, CMake for native DSP only when needed. OSLog for app diagnostics. Swift Testing and pytest for automated tests.
+**Validated 2026-12-08:** O4 → Goggles 2 → USB → Pi/Cosmostreamer → direct Ethernet → Mac, as raw UDP H.264.
+- Pi `192.168.77.1/24`, Mac `192.168.77.2/24`, no gateway or DNS.
+- Cosmostreamer clients `192.168.77.2:3000`, block size 1400, RTSP off.
+- Observed 1920×1080 H.264 at a reported 60 fps.
+- Reference playback: `ffplay -f h264 -fflags nobuffer -flags low_delay -framedrop -probesize 32 -analyzeduration 0 udp://0.0.0.0:3000`.
+- Latency observations are qualitative only (no ms measured).
 
-## Repository layout (incremental, not a scaffolding checklist)
+**Do not modify that network or the Cosmostreamer configuration.** Don't hardcode its addresses, the `en8` interface or the video properties in the app.
+
+## Current phase: 2A/2B (macOS MVP)
+- **Phase 2A** (media pipeline + foundation): implemented. See `docs/architecture/`.
+- **Phase 2B** (macOS MVP): implemented and **ready for hardware validation**. It is not complete until `docs/architecture/hardware-validation.md` is performed with real Cosmostreamer video.
+- Do not begin Phase 3 (Windows), 4 (analog/Kepyur/T4U) or 5 (Linux/mobile/other receivers) without the user.
+
+**Phase 1 (direct Goggles 2 USB) is PARKED at L2.** Registration and heartbeats worked, version → `e3`, and no video. Do **not** reopen it or repeat its experiments. Its research, tooling (`research/dji/`), tests, docs (`docs/research/`) and local captures must be preserved.
+
+**Out of scope now:**
+- direct DJI USB, firmware mods, USB gadget bridge;
+- analog/SDR/Kepyur/T4U, HDZero, Goggles 3;
+- Windows/Linux/mobile implementations;
+- multiview, RTSP, recording, OBS, virtual camera, retransmission, audio, H.265 (unless the verified stream needs it);
+- cloud, accounts, backend, database, telemetry;
+- automatic network configuration;
+- branding, final naming, distribution infrastructure, auto-update, signing, notarisation.
+
+## Architecture (agreed; details in docs/architecture/)
+- **App:** Flutter + Dart (`apps/spectator`), Riverpod for state, SharedPreferences for settings, no router. A minimal dark UI where video is the focus.
+- **Core:** Rust (`rust/`, crate `fpv_core`) owns receiver lifecycle, UDP acquisition, sessions, diagnostics and the latest-frame presenter. It uses std threads (no Tokio needed so far) and currently has zero crate dependencies.
+- **Media** (ADR-0001): FFmpeg libavcodec (H.264 parser + decoder) with the VideoToolbox hwaccel, behind one C shim (`rust/native/fpv_decoder.c`). Don't write a custom H.264 parser or decoder without measured need.
+- **Bridge** (ADR-0002): a narrow C ABI (`rust/src/ffi.rs`, `rust/include/fpv_core.h`) used by Dart `@Native` bindings (control plane, 4 Hz status JSON) and the Swift `FlutterTexture` (hot path). flutter_rust_bridge was evaluated and not adopted for now.
+- **Hot path:** decoded IOSurface-backed CVPixelBuffers go Rust → Swift texture → Flutter engine with no CPU copy. **Never** send decoded frames through Dart, Riverpod or bridge calls. Don't update widgets at frame rate. Keep decoding off the UI and raster threads.
+- **Low-latency rules:**
+  - Present the newest picture and drop only stale *decoded* pictures.
+  - Never drop compressed data needed for reference state.
+  - On interruption, reset and resume at a random-access point.
+  - Bound every queue.
+  - Never present a frozen frame as live.
+  - A bound UDP socket is "waiting", not "connected".
+- **Platform code** is isolated: macOS in `apps/spectator/macos/Runner`. Windows will need D3D11 decode plus a BGRA shared-texture conversion (Phase 3).
+- **Future receivers** (analog SDR via native C/C++ DSP + FFI, HDZero, capture devices) publish platform buffers into the same presenter and may skip H.264 entirely. Create no modules for them until they are implemented.
+
+## Repository layout
 ```
-CLAUDE.md
-README.md
-docs/research/dji-goggles-2.md
-docs/research/source-index.md
-docs/research/experiment-log.md
-research/dji/           # isolated Python probes, fixtures and tests
-scripts/                # reproducible local commands if useful
-packages/               # later: Swift video core and DJI receiver
-apps/macos/             # later: SwiftUI app
-native/sdr/             # later: C/C++ analog integration
+CLAUDE.md, README.md
+apps/spectator/          Flutter app (lib/, test/, macos/)
+rust/                    fpv_core: src/{api,config,diagnostics,ffi,receivers,session,video}, native/, include/, tests/
+docs/architecture/       ADRs, packaging/licensing, hardware validation plan
+docs/research/           Phase 1 DJI research (historical, preserved)
+docs/prompts/            kickoff prompts
+research/dji/            Phase 1 Python probes and tests (preserved)
+scripts/                 build-rust-core.sh, capture_usb_state.sh
 ```
-Only create paths needed by the current phase. Keep downloaded upstream repositories and raw hardware captures local and gitignored; commit small, synthetic or explicitly redistributable fixtures only. Never commit device serials, credentials, unrelated logs, proprietary binaries or private footage. Use one repository, no needless abstraction or submodules before a concrete need.
+Only create paths needed by the current work. One repo, no submodules, no microservices, no DI frameworks, no speculative abstractions.
+
+## Build and test
+- Rust: `cd rust && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check`.
+- Flutter: `cd apps/spectator && flutter analyze && flutter test`.
+- App: `cd apps/spectator && flutter build macos` (the Xcode phase builds the Rust core).
+- DJI research: `cd research/dji && PYTHONPATH=.:tests .venv/bin/python -m unittest discover -s tests`.
+- **FFmpeg:** Homebrew FFmpeg is **development-only** (GPL build, absolute install names). Shipping needs a bundled minimal LGPL build (`docs/architecture/packaging.md`). Don't rely on Homebrew paths at runtime in anything distributed.
+- **Tests** must not need Cosmostreamer, goggles, a drone or internet unless they are marked as hardware tests. Use the synthetic fixtures in `rust/tests/fixtures/` and localhost UDP.
+
+## Code and commit style
+Adopted from Mornye's CONTRIBUTING.md ("Code and Commit Style", read 2026-12-08):
+- Follow `analysis_options.yaml`, `rustfmt`/`clippy` and existing module patterns.
+- Prefer small functions and explicit error handling at platform boundaries (C ABI, FFI, Swift/Dart channels).
+- Commit messages use [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): short imperative summary`, lowercase, no trailing period.
+  - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `chore`, `perf`.
+  - Scopes follow the area: `core` (rust/), `app` (apps/spectator), `macos`, `research`, `docs`, `build`.
+  - Examples: `feat(core): add udp receiver session`, `fix(macos): keep dart ffi symbols in release`, `docs(architecture): add media pipeline adr`.
+- One logical change per commit where practical.
 
 ## Safety and permissions
-- Bench only: remove propellers before powering a drone, ensure air-unit cooling, do not arm, take breaks if hardware gets hot. User owns and operates the equipment.
-- Read-only enumeration is the default. No firmware flashing, settings mutations, simulator-mode activation, random DUML commands, bulk writes, USB resets, driver detachment, custom descriptors, role switching or active registration until the specific operation is documented, reviewed and user-approved. No unbounded probing, arbitrary fuzzing or replay of entire captured sessions. Stop on unexpected behavior or disconnection.
-- No disabling SIP, reduced security boot, kernel extensions, entitlement bypass, sudo, unsigned driver installation or changes to system USB configuration. Do not run third-party install scripts blindly. No hardware power/cable modifications. Do not rewire the Pi; if a Pi control is later used, follow its verified power isolation design and ask the user before any change.
-- Ask before installing packages, running active hardware tests, or making changes outside the repo. Safe local file creation, source reads, synthetic tests and passive inspection may proceed. Do not claim to have run anything you have not run.
+- **Bench only:**
+  - remove props before powering a drone;
+  - make sure the air unit has cooling;
+  - don't arm;
+  - take breaks if hardware gets hot.
 
-## Research discipline
-Record source URL, exact commit SHA, path/line or section, date checked, license, model, firmware, air-unit pairing, direction of video and USB roles. Separate observed, upstream-reported, cross-model inference, hypothesis, and failed tests. Review license/NOTICE before copying code; retain attribution. Project license is undecided; no publishing or relicensing. GPL components may impose distribution obligations; process boundaries are not an automatic exemption. Do not copy proprietary DJI firmware or app binaries.
+  The user owns and operates the equipment and does every physical step. Give one action at a time during interactive hardware tests.
+- **Ask before:**
+  - installing any dependency (crates, pub packages, brew, cargo install);
+  - running active hardware tests;
+  - making changes outside the repo.
 
-Use short, reviewable changes. Run appropriate tests and document exact commands/results. Keep stdout of a binary capture command clean (diagnostics stderr); log counts, errors, lengths and timing, not entire private video by default. Bounded timeouts, explicit device selection, predictable cleanup on Ctrl-C/disconnect. Make diagnostic commands usable without hardware via fixtures. Never pretend mock video is a real feed.
+  Safe repo edits, local builds, synthetic and localhost tests, and passive inspection may proceed.
+- **Never:**
+  - sudo, disabling SIP, reduced security, kernel extensions, unsigned drivers, private APIs or entitlement bypasses;
+  - modifying system network or firewall settings, or the Pi/Cosmostreamer configuration;
+  - firmware flashing or goggles settings changes.
+- **Never run ffplay and the app on the same UDP port at once.** Compare them one after the other.
+- **Git:** don't commit, push, publish or open PRs without approval. Don't post, comment, contact maintainers or interact with public issues.
+- **Don't claim anything you haven't run or seen.** No success claims from detection, ACKs, mock or fixture video. Report failures and skips as they are.
 
-## Done for first handoff
-1. Environment report and source index with pinned upstream versions.
-2. Prioritized hypothesis matrix with stop criteria and prior negative evidence.
-3. Read-only discovery probe and reproducible commands; parser tests from synthetic/allowed fixtures only if useful.
-4. First bench checklist with explicit approval gates; no active tests performed without approval.
-5. Honest status: what passed, what failed, what remains and exact next user action. No UI or unrelated work.
+## Research and engineering discipline
+- **Record for sources:** URL, commit or tag, path or section, date checked, license.
+- **Keep these separate:** observed, upstream-reported, inference, hypothesis and failed tests.
+- **Before copying code:** review its license and NOTICE and keep attribution. GPL and LGPL components carry distribution obligations. The project license is undecided: no relicensing or license choice without the user. Never copy proprietary DJI firmware or app binaries.
+- **Never commit:** credentials, device serials, private footage, raw captures (`captures/`), proprietary binaries or unrelated logs. Fixtures must be synthetic or explicitly redistributable.
+- **Changes:** short and reviewable, with tests. Document important decisions and trade-offs as ADRs.
+- **Native code:** bounded timeouts, explicit cleanup on stop, crash and disconnect.
+- **Diagnostics:** never fabricate metrics. Label unavailable ones (packet loss on raw UDP, end-to-end latency) as such.

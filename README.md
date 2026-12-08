@@ -1,21 +1,68 @@
 # FPV Spectator (provisional)
 
-Offline, native Apple Silicon macOS spectator viewer for group FPV flying.
+Offline, low-latency spectator viewer for group FPV flying: watch the live FPV feed on a laptop instead of a phone screen. Flutter UI + Rust core + FFmpeg/VideoToolbox. macOS (Apple Silicon) first; Windows next. Never a primary flight display.
 
-> **Status 2026-12-07: direct Goggles 2 USB research is PARKED** (user decision after B5c). Evidence level L2: registration accepted and app heartbeats kept alive over PC-mode MI04; version step rejected (`e3`); no video on any interface. Tooling, tests, logs and local raw captures are preserved. Revisit only on a new public source for a PC-mode video path, a goggles firmware change, or a G2 live-view sharing service.
+**Status 2026-12-08: Phase 2B macOS MVP implemented, ready for hardware validation.**
+- **Verified (synthetic, localhost):** end-to-end playback inside the Flutter window of a synthetic 1080p60 raw UDP H.264 stream. VideoToolbox hardware decode about 2 ms per frame, about 60 fps decoded, signal-loss detection and auto-recovery.
+- **Not yet done:** real Cosmostreamer validation and latency comparison (`docs/architecture/hardware-validation.md`).
 
-**Phase 1 (direct USB research):** Can stock DJI Goggles 2 send live aircraft video directly to a Mac over USB? Not achieved (control path to L2 only). See:
+Video source today: a Raspberry Pi running Cosmostreamer, sending **raw UDP H.264** to this computer (default port 3000).
 
-- `CLAUDE.md` — project rules and scope
-- `docs/research/dji-goggles-2.md` — research brief
-- `docs/research/source-index.md` — pinned upstream sources and what they actually show
-- `docs/research/experiment-log.md` — hypotheses, prior negatives, run log
-- `docs/research/phase1-report.md` — **Phase 1 report: results and recommendations**
-- `docs/research/phase1b-analysis.md` — Phase 1B session-failure analysis
-- `docs/prompts/CLAUDE-KICKOFF-PROMPT.md` — original project kickoff prompt
-- `research/dji/` — `fpv_probe`, a read-only descriptor discovery tool
+## Quick start (development, macOS)
 
-## First passive hardware session
+Needs Flutter 3.41+, Rust (rustup), Xcode 27+, CocoaPods and Homebrew `ffmpeg` (development-only, see `docs/architecture/packaging.md`).
+
+```sh
+cd apps/spectator
+flutter pub get
+flutter build macos            # Xcode phase builds rust/ first
+open build/macos/Build/Products/Release/fpv_spectator.app
+```
+
+**Using the app:**
+- Press **Start** (or Space) to listen on UDP 3000, or type another port first.
+- Optional bind address and source filter are under the network-settings button.
+- **F** toggles fullscreen, **D** shows diagnostics, **Esc** leaves fullscreen.
+- Make sure no other program (for example ffplay) is using the port.
+
+**Synthetic test stream** (no hardware):
+
+```sh
+ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultrafast \
+  -tune zerolatency -bf 0 -g 120 -b:v 20M -pix_fmt yuv420p -f h264 'udp://127.0.0.1:3000?pkt_size=1400'
+```
+
+**Tests:**
+- `cd rust && cargo test`
+- `cd apps/spectator && flutter test`
+- DJI research: see `research/dji/README.md`.
+
+**Docs:**
+- `CLAUDE.md`: project rules, scope and architecture summary.
+- `docs/architecture/`: architecture overview, ADR-0001 (media pipeline), ADR-0002 (Flutter↔Rust boundary), packaging and licensing, hardware validation plan.
+- `docs/prompts/`: kickoff prompts.
+
+---
+
+# Phase 1 (historical): direct DJI Goggles 2 USB research
+
+> **PARKED 2026-12-07 at evidence level L2** (user decision after B5c).
+> - Worked: registration accepted, app heartbeats kept alive over PC-mode MI04.
+> - Failed: the version step was rejected (`e3`), and no video appeared on any interface.
+>
+> Tooling, tests, logs and local raw captures are preserved. Revisit only on a new public source for a PC-mode video path, a goggles firmware change, or a G2 live-view sharing service. The sections below are kept for reference; don't repeat these experiments.
+
+Can stock DJI Goggles 2 send live aircraft video directly to a Mac over USB? Not achieved (control path reached L2 only). See:
+
+- `docs/research/dji-goggles-2.md`: research brief
+- `docs/research/source-index.md`: pinned upstream sources and what they actually show
+- `docs/research/experiment-log.md`: hypotheses, prior negatives, run log
+- `docs/research/phase1-report.md`: **Phase 1 report: results and recommendations**
+- `docs/research/phase1b-analysis.md`: Phase 1B session-failure analysis
+- `docs/prompts/CLAUDE-KICKOFF-PROMPT.md`: original project kickoff prompt
+- `research/dji/`: `fpv_probe`, the read-only discovery and protocol probe tooling
+
+## First passive hardware session (Phase 1, historical)
 
 Everything below is read-only. You handle the physical side: bench only, **props off**, air-unit cooling, don't arm. Use only one cable setup at a time.
 
