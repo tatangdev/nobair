@@ -2,6 +2,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpv_spectator/src/receiver/models.dart';
+import 'package:fpv_spectator/src/sdr/channels.dart';
+import 'package:fpv_spectator/src/sdr/sdr_models.dart';
+import 'package:fpv_spectator/src/state/sdr_session.dart';
 import 'package:fpv_spectator/src/state/session.dart';
 import 'package:fpv_spectator/src/state/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,62 +13,92 @@ import 'fakes.dart';
 
 void main() {
   test('settings persist across containers', () async {
-    final backend = FakeBackend();
-    final c1 = ProviderContainer(overrides: await testOverrides(backend));
-    await c1
-        .read(settingsProvider.notifier)
-        .setReceiver(
-          const ReceiverSettings(
-            port: 5600,
-            bindAddress: '192.168.77.2',
-            sourceFilter: '192.168.77.1',
-          ),
-        );
-    await c1.read(settingsProvider.notifier).toggleDiagnostics();
+    final c1 = ProviderContainer(overrides: await testOverrides(FakeBackend()));
+    final n = c1.read(settingsProvider.notifier);
+    await n.setReceiver(const ReceiverSettings(port: 5600, bindAddress: '192.168.77.2'));
+    await n.setLayout(LayoutMode.pip);
+    await n.setMainSource(Source.sdr);
+    await n.setKeepLastFrame(false);
+    await n.setSdr(const SdrSettings(diversity: Diversity.best, colourFilter: true, hdzFormat: '540p90'));
+    await n.rememberChannel(const ChannelRef(5695, VideoSystem.hdzero));
     c1.dispose();
 
     final p = await SharedPreferences.getInstance();
     final c2 = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(p)]);
     final s = c2.read(settingsProvider);
     expect(s.receiver.port, 5600);
-    expect(s.receiver.bindAddress, '192.168.77.2');
-    expect(s.receiver.sourceFilter, '192.168.77.1');
-    expect(s.showDiagnostics, isTrue);
+    expect(s.layout, LayoutMode.pip);
+    expect(s.mainSource, Source.sdr);
+    expect(s.keepLastFrame, isFalse);
+    expect(s.sdr.diversity, Diversity.best);
+    expect(s.sdr.colourFilter, isTrue);
+    expect(s.sdr.hdzFormat, '540p90');
+    expect(s.lastChannel, const ChannelRef(5695, VideoSystem.hdzero));
     c2.dispose();
   });
 
-  test('defaults to port 3000 and ignores a corrupt stored port', () async {
+  test('defaults: side by side, keep last frame, combine diversity, port 3000', () async {
     final c = ProviderContainer(
-      overrides: await testOverrides(FakeBackend(), prefs: {'receiver.port': 0}),
+      overrides: await testOverrides(FakeBackend(), prefs: {'receiver.port': 0, 'sdr.recent': 'garbage'}),
     );
-    expect(c.read(settingsProvider).receiver.port, 3000);
+    final s = c.read(settingsProvider);
+    expect(s.receiver.port, 3000);
+    expect(s.layout, LayoutMode.sideBySide);
+    expect(s.keepLastFrame, isTrue);
+    expect(s.sdr.diversity, Diversity.combine);
+    expect(s.recent, isEmpty);
     c.dispose();
   });
 
-  test('start/stop lifecycle and start error', () async {
-    final backend = FakeBackend();
-    final c = ProviderContainer(overrides: await testOverrides(backend));
-    final ctl = c.read(sessionProvider.notifier);
+  test('recent channels: most recent first, unique, capped', () async {
+    final c = ProviderContainer(overrides: await testOverrides(FakeBackend()));
+    final n = c.read(settingsProvider.notifier);
+    for (final m in [5658, 5695, 5732, 5769, 5806, 5843, 5695]) {
+      await n.rememberChannel(ChannelRef(m.toDouble(), VideoSystem.analog));
+    }
+    final r = c.read(settingsProvider).recent.map((e) => e.mhz.round()).toList();
+    expect(r, [5695, 5843, 5806, 5769, 5732]);
+    c.dispose();
+  });
 
+  test('DJI start passes keep-last-frame and reports start errors', () async {
+    final b = FakeBackend();
+    final c = ProviderContainer(overrides: await testOverrides(b));
+    c.read(sessionProvider.notifier).start();
+    expect(b.keepLast, isTrue);
+    c.read(sessionProvider.notifier).stop();
+    b.failWith = 'UDP port 3000 is already in use';
+    c.read(sessionProvider.notifier).start();
+    expect(c.read(sessionProvider).error, contains('already in use'));
+    c.dispose();
+  });
+
+  test('analog start watches last channel, otherwise scans; commands go through', () async {
+    final sdr = FakeSdr();
+    final c = ProviderContainer(overrides: await testOverrides(FakeBackend(), sdr: sdr));
+    final ctl = c.read(sdrProvider.notifier);
     ctl.start();
-    expect(backend.started?.port, 3000);
-    expect(c.read(sessionProvider).running, isTrue);
-    expect(c.read(sessionProvider).state, SessionState.waiting);
-
-    backend.next = const SessionStatus(state: SessionState.interrupted);
-    ctl.refresh();
-    expect(c.read(sessionProvider).state, SessionState.interrupted);
-
+    expect(sdr.startWatch, isNull, reason: 'no last channel: scan');
     ctl.stop();
-    expect(backend.stops, 1);
-    expect(c.read(sessionProvider).state, SessionState.idle);
-
-    backend.failWith = 'UDP port 3000 is already in use';
+    await c.read(settingsProvider.notifier).rememberChannel(const ChannelRef(5769, VideoSystem.analog));
     ctl.start();
-    final v = c.read(sessionProvider);
-    expect(v.running, isFalse);
-    expect(v.state, SessionState.error);
-    expect(v.error, contains('already in use'));
+    expect(sdr.startWatch, const ChannelRef(5769, VideoSystem.analog));
+    ctl.scan(ScanScope.hdzero);
+    ctl.watch(const ChannelRef(5695, VideoSystem.hdzero));
+    expect(sdr.calls, containsAllInOrder(['scan:hdzero', 'watch:5695:hdzero']));
+    expect(c.read(sdrProvider).scanScope, ScanScope.hdzero);
+    ctl.stop();
+    c.dispose();
+  });
+
+  test('a locked channel with frames is remembered', () async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = ProviderContainer(overrides: await testOverrides(FakeBackend(), sdr: sdr));
+    c.read(sdrProvider.notifier).start();
+    c.read(sdrProvider.notifier).refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(c.read(settingsProvider).lastChannel, const ChannelRef(5769, VideoSystem.analog));
+    c.read(sdrProvider.notifier).stop();
     c.dispose();
   });
 }

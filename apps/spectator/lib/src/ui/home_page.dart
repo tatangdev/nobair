@@ -5,55 +5,64 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../receiver/models.dart';
+import '../state/sdr_session.dart';
 import '../state/session.dart';
 import '../state/settings.dart';
+import '../state/tiles.dart';
+import '../state/ui_state.dart';
 import '../state/video.dart';
-import 'control_bar.dart';
+import 'channels_panel.dart';
 import 'diagnostics_panel.dart';
-import 'video_view.dart';
+import 'first_run.dart';
+import 'settings_sheet.dart';
+import 'sources_drawer.dart';
+import 'theme.dart';
+import 'toolbar.dart';
+import 'tune_sheet.dart';
+import 'video_tile.dart';
+import 'widgets.dart';
 
-/// Video first: controls fade out while live and the pointer is idle.
-/// Shortcuts: Space start/stop, F fullscreen, Esc leave fullscreen, D diagnostics.
+/// Development aids, off unless passed with --dart-define:
+///   FPV_AUTOSTART=true      start the DJI receiver at launch
+///   FPV_AUTOSTART_SDR=true  start the analog / HDZero receiver at launch
+///   FPV_STATUS_LOG=true     print both sources' status once per second
+const _autoStart = bool.fromEnvironment('FPV_AUTOSTART');
+const _autoStartSdr = bool.fromEnvironment('FPV_AUTOSTART_SDR');
+const _statusLog = bool.fromEnvironment('FPV_STATUS_LOG');
+
+/// Video first. Layout follows the running sources (Single / Side by side /
+/// PiP). The toolbar fades after 3 s idle while live. Shortcuts:
+/// Space start/stop main source · 1/2/3 layouts · X swap · C channels ·
+/// D or S diagnostics · F fullscreen · Esc close panel / leave fullscreen ·
+/// ⌘, settings.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
-
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-/// Development aids, off unless passed with --dart-define:
-///   FPV_AUTOSTART=true    start the receiver at launch
-///   FPV_STATUS_LOG=true   print the status JSON fields once per second
-const _autoStart = bool.fromEnvironment('FPV_AUTOSTART');
-const _statusLog = bool.fromEnvironment('FPV_STATUS_LOG');
-
 class _HomePageState extends ConsumerState<HomePage> {
   static const _hideAfter = Duration(seconds: 3);
   bool _controlsVisible = true;
-  Timer? _hideTimer;
-  Timer? _logTimer;
-  final _focus = FocusNode();
+  Timer? _hideTimer, _logTimer;
 
   @override
   void initState() {
     super.initState();
-    if (_autoStart) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => ref.read(sessionProvider.notifier).start(),
-      );
-    }
+    HardwareKeyboard.instance.addHandler(_onKey);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_autoStart) ref.read(sessionProvider.notifier).start();
+      if (_autoStartSdr) ref.read(sdrProvider.notifier).start();
+    });
     if (_statusLog) {
       _logTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        final v = ref.read(sessionProvider);
-        final s = v.status;
+        final d = ref.read(sessionProvider), s = ref.read(sdrProvider).status;
+        final w = s.radio?.watch;
         debugPrint(
-          '[status] state=${v.state.name} err=${v.error} res=${s.width}x${s.height} '
-          'hw=${s.hardwareDecoding} dgrams=${s.datagrams} bitrate=${s.bitrateBps?.round()} '
-          'decoded=${s.decodedFrames} dfps=${s.decodedFps?.toStringAsFixed(1)} '
-          'rendered=${s.renderedFrames} rfps=${s.renderedFps?.toStringAsFixed(1)} '
-          'stale=${s.droppedStaleFrames} dec_ms=${s.avgDecodeMs?.toStringAsFixed(2)} '
-          'errs=${s.decodeErrors} overflow=${s.queueOverflowDatagrams} resets=${s.decoderResets}',
+          '[status] dji=${d.state.name} res=${d.status.width}x${d.status.height} hw=${d.status.hardwareDecoding} '
+          'dfps=${d.status.decodedFps?.toStringAsFixed(1)} rfps=${d.status.renderedFps?.toStringAsFixed(1)} '
+          '| sdr=${s.phase.name} err=${s.error} mode=${s.radio?.mode} watch=${w?.mhz} locked=${w?.locked} '
+          'frames=${s.frames} fps=${s.fps?.toStringAsFixed(1)} pilots=${s.radio?.pilots.length}',
         );
       });
     }
@@ -61,83 +70,270 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   void dispose() {
-    _logTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _hideTimer?.cancel();
-    _focus.dispose();
+    _logTimer?.cancel();
     super.dispose();
+  }
+
+  bool _typing() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// Global handler: runs before focus traversal, so Space works no matter
+  /// which control was clicked last (buttons never take focus either).
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent || _typing()) return false;
+    final k = e.logicalKey;
+    final meta = HardwareKeyboard.instance.isMetaPressed;
+    final settings = ref.read(settingsProvider.notifier);
+    final panel = ref.read(panelProvider.notifier);
+    final video = ref.read(videoChannelProvider);
+    if (meta && k == LogicalKeyboardKey.comma) {
+      panel.toggle(Panel.settings);
+    } else if (meta) {
+      return false;
+    } else if (k == LogicalKeyboardKey.space) {
+      _toggleMain();
+    } else if (k == LogicalKeyboardKey.keyF) {
+      video.toggleFullScreen();
+    } else if (k == LogicalKeyboardKey.escape) {
+      if (ref.read(panelProvider) != Panel.none) {
+        panel.close();
+      } else {
+        video.isFullScreen().then((fs) {
+          if (fs) video.toggleFullScreen();
+        });
+      }
+    } else if (k == LogicalKeyboardKey.keyD || k == LogicalKeyboardKey.keyS) {
+      settings.toggleDiagnostics();
+    } else if (k == LogicalKeyboardKey.keyC) {
+      panel.toggle(Panel.channels);
+    } else if (k == LogicalKeyboardKey.keyX) {
+      settings.swap();
+    } else if (k == LogicalKeyboardKey.digit1) {
+      settings.setLayout(LayoutMode.single);
+    } else if (k == LogicalKeyboardKey.digit2) {
+      settings.setLayout(LayoutMode.sideBySide);
+    } else if (k == LogicalKeyboardKey.digit3) {
+      settings.setLayout(LayoutMode.pip);
+    } else {
+      return false;
+    }
+    _poke();
+    return true;
+  }
+
+  void _toggleMain() {
+    final dji = ref.read(sessionProvider), sdr = ref.read(sdrProvider);
+    final s = ref.read(settingsProvider);
+    final spec = computeLayout(djiRunning: dji.running, sdrRunning: sdr.running, mode: s.layout, main: s.mainSource);
+    final target = spec.main ?? Source.dji;
+    if (target == Source.dji) {
+      ref.read(sessionProvider.notifier).toggle();
+    } else {
+      ref.read(sdrProvider.notifier).toggle();
+    }
   }
 
   void _poke() {
     if (!_controlsVisible) setState(() => _controlsVisible = true);
     _hideTimer?.cancel();
     _hideTimer = Timer(_hideAfter, () {
-      if (mounted && ref.read(sessionProvider).state == SessionState.playing) {
-        setState(() => _controlsVisible = false);
-      }
+      if (!mounted) return;
+      if (ref.read(panelProvider) == Panel.none && _anyLive()) setState(() => _controlsVisible = false);
     });
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
-    // Don't steal keys from text fields.
-    final primary = FocusManager.instance.primaryFocus;
-    if (primary != null && primary != _focus && primary.context?.widget is EditableText) {
-      return KeyEventResult.ignored;
-    }
-    final video = ref.read(videoChannelProvider);
-    switch (e.logicalKey) {
-      case LogicalKeyboardKey.space:
-        ref.read(sessionProvider.notifier).toggle();
-      case LogicalKeyboardKey.keyF:
-        video.toggleFullScreen();
-      case LogicalKeyboardKey.escape:
-        video.isFullScreen().then((fs) {
-          if (fs) video.toggleFullScreen();
-        });
-      case LogicalKeyboardKey.keyD:
-        ref.read(settingsProvider.notifier).toggleDiagnostics();
-      default:
-        return KeyEventResult.ignored;
-    }
-    _poke();
-    return KeyEventResult.handled;
+  bool _anyLive() {
+    final s = ref.read(settingsProvider);
+    return djiTile(ref.read(sessionProvider), keepLastFrame: s.keepLastFrame, port: s.receiver.port).state ==
+            TileState.live ||
+        sdrTile(ref.read(sdrProvider), keepLastFrame: s.keepLastFrame, showReadout: false).state == TileState.live;
   }
 
   @override
   Widget build(BuildContext context) {
-    final showDiag = ref.watch(settingsProvider.select((s) => s.showDiagnostics));
-    final live = ref.watch(sessionProvider.select((s) => s.state == SessionState.playing));
-    final visible = _controlsVisible || !live;
+    final s = ref.watch(settingsProvider);
+    final dji = ref.watch(sessionProvider);
+    final sdr = ref.watch(sdrProvider);
+    final panel = ref.watch(panelProvider);
+    final spec = computeLayout(djiRunning: dji.running, sdrRunning: sdr.running, mode: s.layout, main: s.mainSource);
+    final djiView = djiTile(dji, keepLastFrame: s.keepLastFrame, port: s.receiver.port);
+    final sdrView = sdrTile(sdr, keepLastFrame: s.keepLastFrame, showReadout: s.showReadout);
+    TileView viewOf(Source x) => x == Source.dji ? djiView : sdrView;
+    final visible = _controlsVisible || panel != Panel.none || !(spec.kind != LayoutKind.empty && _anyLive());
 
-    return Focus(
-      focusNode: _focus,
-      autofocus: true,
-      onKeyEvent: _onKey,
-      child: MouseRegion(
-        onHover: (_) => _poke(),
-        cursor: visible ? MouseCursor.defer : SystemMouseCursors.none,
-        child: Scaffold(
-          backgroundColor: Colors.black,
-          body: Stack(
-            fit: StackFit.expand,
+    Widget tile(Source x, {bool compact = false, bool swappable = false, bool makeMain = false}) => VideoTile(
+      view: viewOf(x),
+      compact: compact,
+      onStart: () =>
+          x == Source.dji ? ref.read(sessionProvider.notifier).start() : ref.read(sdrProvider.notifier).start(),
+      onSwap: swappable ? () => ref.read(settingsProvider.notifier).swap() : null,
+      onMakeMain: makeMain ? () => ref.read(settingsProvider.notifier).setMainSource(x) : null,
+      onDiagnostics: () => ref.read(settingsProvider.notifier).toggleDiagnostics(),
+      diagnostics: s.showDiagnostics && viewOf(x).state.running ? DiagnosticsPanel(source: x) : null,
+    );
+
+    final content = switch (spec.kind) {
+      LayoutKind.empty => const FirstRun(),
+      LayoutKind.single => Stack(
+        children: [
+          Positioned.fill(
+            child: Padding(padding: const EdgeInsets.all(16), child: tile(spec.main!)),
+          ),
+          if (spec.secondary != null && viewOf(spec.secondary!).state.running)
+            Positioned(
+              right: 32,
+              bottom: 32,
+              child: _MiniChip(
+                view: viewOf(spec.secondary!),
+                onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary!),
+              ),
+            ),
+        ],
+      ),
+      LayoutKind.sideBySide => LayoutBuilder(
+        builder: (context, c) {
+          final w = (c.maxWidth - 48) / 2;
+          final h = (w * 9 / 16).clamp(0.0, c.maxHeight - 32);
+          return Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(width: w, height: h, child: tile(Source.dji, swappable: true, makeMain: true)),
+                const SizedBox(width: 16),
+                SizedBox(width: w, height: h, child: tile(Source.sdr, swappable: true, makeMain: true)),
+              ],
+            ),
+          );
+        },
+      ),
+      LayoutKind.pip => LayoutBuilder(
+        builder: (context, c) {
+          final iw = (c.maxWidth * 0.28).clamp(240.0, 480.0);
+          return Stack(
             children: [
-              const VideoView(),
-              if (showDiag) const Positioned(top: 16, right: 16, child: DiagnosticsPanel()),
+              Positioned.fill(
+                child: Padding(padding: const EdgeInsets.all(16), child: tile(spec.main!, swappable: true)),
+              ),
               Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  ignoring: !visible,
-                  child: AnimatedOpacity(
-                    opacity: visible ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: const ControlBar(),
+                right: 32,
+                bottom: 32,
+                width: iw,
+                height: iw * 9 / 16,
+                child: GestureDetector(
+                  onDoubleTap: () => ref.read(settingsProvider.notifier).swap(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(R.card),
+                      boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))],
+                    ),
+                    child: tile(spec.secondary!, compact: true),
                   ),
                 ),
               ),
             ],
-          ),
+          );
+        },
+      ),
+    };
+
+    return MouseRegion(
+      onHover: (_) => _poke(),
+      cursor: visible ? MouseCursor.defer : SystemMouseCursors.none,
+      child: Scaffold(
+        backgroundColor: C.canvas,
+        body: Stack(
+          children: [
+            Positioned.fill(top: 52, child: content),
+            if (panel == Panel.sources) ...[
+              Positioned.fill(
+                top: 52,
+                child: GestureDetector(
+                  onTap: () => ref.read(panelProvider.notifier).close(),
+                  child: const ColoredBox(color: Color(0x73000000)),
+                ),
+              ),
+              const Positioned(top: 52, right: 0, bottom: 0, child: SourcesDrawer()),
+            ],
+            if (panel == Panel.channels) const Positioned(top: 52, right: 0, bottom: 0, child: ChannelsPanel()),
+            if (panel == Panel.tune) const Positioned.fill(top: 52, child: TuneSheet()),
+            if (panel == Panel.settings) const Positioned.fill(top: 52, child: SettingsSheet()),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              child: IgnorePointer(
+                ignoring: !visible,
+                child: AnimatedOpacity(
+                  opacity: visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const AppToolbar(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Single layout: the other running source as a small live preview.
+class _MiniChip extends ConsumerWidget {
+  const _MiniChip({required this.view, required this.onTap});
+  final TileView view;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = ref.watch(videoTextureIdProvider(view.source)).value;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        key: ValueKey('mini-${view.source.name}'),
+        width: 224,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: C.surface,
+          borderRadius: BorderRadius.circular(R.card),
+          border: Border.all(color: C.borderStrong),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 126,
+              child: view.showVideo && id != null
+                  ? Opacity(
+                      opacity: view.dimVideo ? 0.35 : 1,
+                      child: Texture(textureId: id),
+                    )
+                  : const ColoredBox(color: C.canvas),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: stateColor(view.state), shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${view.source == Source.dji ? 'DJI' : 'Analog'} · ${view.state.pill} · click to switch',
+                      style: T.caption.copyWith(color: C.text),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

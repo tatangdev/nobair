@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../sdr/sdr_models.dart';
+import '../state/sdr_session.dart';
+import '../state/settings.dart';
+import '../state/ui_state.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+enum _Page { video, dji, sdr, about }
+
+/// Full-window settings with a back link, like Tune manually. Options that
+/// cost CPU or add latency say so.
+class SettingsSheet extends ConsumerStatefulWidget {
+  const SettingsSheet({super.key});
+  @override
+  ConsumerState<SettingsSheet> createState() => _SettingsSheetState();
+}
+
+class _SettingsSheetState extends ConsumerState<SettingsSheet> {
+  _Page _page = _Page.video;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('settings-sheet'),
+      color: C.surface,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            width: 260,
+            color: C.canvas,
+            padding: const EdgeInsets.fromLTRB(12, 24, 12, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InkWell(
+                  onTap: () => ref.read(panelProvider.notifier).close(),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.chevron_left,
+                          size: 20,
+                          color: C.text2,
+                        ),
+                        Text(
+                          'Back to video',
+                          style: T.body.copyWith(color: C.text2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(left: 4, bottom: 12),
+                  child: Text('Settings', style: T.section),
+                ),
+                for (final (p, label) in const [
+                  (_Page.video, 'Video & display'),
+                  (_Page.dji, 'DJI · Cosmostreamer'),
+                  (_Page.sdr, 'Analog / HDZero'),
+                  (_Page.about, 'About'),
+                ])
+                  Material(
+                    color: _page == p ? C.raised : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => setState(() => _page = p),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          label,
+                          style: _page == p
+                              ? T.bodyEm
+                              : T.body.copyWith(color: C.text2),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(40, 32, 48, 32),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: _content(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _content() {
+    final s = ref.watch(settingsProvider);
+    final n = ref.read(settingsProvider.notifier);
+    switch (_page) {
+      case _Page.video:
+        return _Section(
+          title: 'Video & display',
+          subtitle: 'Applies to both sources.',
+          rows: [
+            _Row(
+              title: 'When the signal is lost',
+              desc:
+                  'Keep the last frame dimmed (shows where the quad went down) or hide the video. Never shown as live either way. Takes effect the next time a source starts.',
+              control: Segmented<bool>(
+                options: const {true: 'Keep last frame', false: 'Hide video'},
+                selected: s.keepLastFrame,
+                onSelect: n.setKeepLastFrame,
+              ),
+            ),
+            _Row(
+              title: 'Show link readout on video',
+              desc:
+                  'Channel · frequency, signal on antennas A and B, fps and latency (analog / HDZero).',
+              control: AppToggle(
+                value: s.showReadout,
+                onChanged: n.setShowReadout,
+              ),
+            ),
+            _Row(
+              title: 'Default layout with two sources',
+              desc:
+                  'Side by side shows both equally. PiP puts the main feed large with the other inset. ⇄ swaps them.',
+              control: Segmented<LayoutMode>(
+                options: const {
+                  LayoutMode.sideBySide: 'Side by side',
+                  LayoutMode.pip: 'PiP',
+                  LayoutMode.single: 'Single',
+                },
+                selected: s.layout,
+                onSelect: n.setLayout,
+              ),
+            ),
+          ],
+        );
+      case _Page.dji:
+        return _Section(
+          title: 'DJI · Cosmostreamer',
+          subtitle: 'Raw UDP H.264 from the Raspberry Pi.',
+          rows: [
+            _Row(
+              title: 'Hardware decoding',
+              desc:
+                  'VideoToolbox decodes on the GPU and hands frames to the screen without copies. Turn off only to compare.',
+              control: AppToggle(
+                value: s.receiver.preferHardware,
+                onChanged: (v) =>
+                    n.setReceiver(s.receiver.copyWith(preferHardware: v)),
+              ),
+            ),
+            _Note('UDP port, listen address and sender filter are in Sources.'),
+          ],
+        );
+      case _Page.sdr:
+        final sdr = s.sdr;
+        void set(SdrSettings x) => ref.read(sdrProvider.notifier).configure(x);
+        return _Section(
+          title: 'Video',
+          subtitle: 'Settings that cost CPU or add latency say so.',
+          rows: [
+            _Row(
+              title: 'Colour filter',
+              cpu: true,
+              desc:
+                  'Fewer rainbow fringes on fine detail and OSD text. Uses more CPU. Takes effect on the next tune.',
+              control: AppToggle(
+                value: sdr.colourFilter,
+                onChanged: (v) => set(sdr.copyWith(colourFilter: v)),
+              ),
+            ),
+            _Row(
+              title: 'Diversity',
+              cpu: true,
+              desc:
+                  'Combine adds both antennas (A and B): the steadiest picture through fades, more CPU. Best receives on the better antenna alone: less CPU. One uses antenna A.',
+              control: Segmented<Diversity>(
+                options: const {
+                  Diversity.combine: 'Combine',
+                  Diversity.best: 'Best',
+                  Diversity.one: 'One',
+                },
+                selected: sdr.diversity,
+                onSelect: (d) => set(sdr.copyWith(diversity: d)),
+              ),
+            ),
+            _Row(
+              title: 'HDZero format',
+              desc:
+                  'Auto identifies the format on the selected channel. Legacy 720p60, Nano 720, 540p90 and Narrow 540p60 can be forced if Auto guesses wrong.',
+              control: Segmented<String>(
+                options: hdzFormats,
+                selected: sdr.hdzFormat,
+                onSelect: (f) => set(sdr.copyWith(hdzFormat: f)),
+              ),
+            ),
+            _Note(
+              'If the readout shows dropped frames, turn the More CPU options off first.',
+            ),
+          ],
+        );
+      case _Page.about:
+        return _Section(
+          title: 'About',
+          subtitle: 'Nobair · GPL-2.0-or-later',
+          rows: [
+            _Note(
+              'Spectator display for group FPV flying. Never use it as the pilot\'s flight display.',
+            ),
+            _Note(
+              'Analog / HDZero receiver: Kepyur (github.com/gilankpam/kepyur, GPL-2.0), built on wifi-sdr and devourer. '
+              'DJI decoding: FFmpeg (LGPL) with VideoToolbox.',
+            ),
+            _Note('Works fully offline. No accounts, no telemetry.'),
+          ],
+        );
+    }
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.title,
+    required this.subtitle,
+    required this.rows,
+  });
+  final String title;
+  final String subtitle;
+  final List<Widget> rows;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(title, style: T.section),
+      const SizedBox(height: 4),
+      Text(subtitle, style: T.body.copyWith(color: C.text2)),
+      const SizedBox(height: 8),
+      ...rows,
+    ],
+  );
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.title,
+    required this.desc,
+    required this.control,
+    this.cpu = false,
+  });
+  final String title;
+  final String desc;
+  final Widget control;
+  final bool cpu;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 18),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: C.border)),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(title, style: T.bodyEm),
+                  if (cpu) ...[const SizedBox(width: 10), const CpuBadge()],
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(desc, style: T.body.copyWith(color: C.text2)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 24),
+        control,
+      ],
+    ),
+  );
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: Text(text, style: T.caption.copyWith(color: C.text3)),
+  );
+}

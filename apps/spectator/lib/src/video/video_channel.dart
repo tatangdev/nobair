@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import 'package:flutter/services.dart';
 
-/// Platform side of the video viewport (macos/Runner/VideoTexturePlugin.swift).
-/// Only a texture id crosses this channel; pictures go Rust -> Flutter
-/// engine directly.
+/// Platform side of the video tiles (macos/Runner/VideoTexturePlugin.swift).
+/// Only texture ids cross this channel; pictures go Rust -> Flutter engine.
 class VideoChannel {
   const VideoChannel();
   static const _channel = MethodChannel('fpv_spectator/video');
 
-  Future<int> createTexture() async => (await _channel.invokeMethod<int>('createTexture'))!;
+  Future<int> createTexture(int source) async => (await _channel.invokeMethod<int>('createTexture', source))!;
   Future<void> toggleFullScreen() => _channel.invokeMethod<void>('toggleFullScreen');
+  Future<void> startWindowDrag() => _channel.invokeMethod<void>('startWindowDrag');
+  Future<void> zoomWindow() => _channel.invokeMethod<void>('zoomWindow');
   Future<bool> isFullScreen() async => (await _channel.invokeMethod<bool>('isFullScreen')) ?? false;
 }

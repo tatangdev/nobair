@@ -27,17 +27,13 @@ class ReceiverSettings {
   final String sourceFilter;
   final bool preferHardware;
 
-  ReceiverSettings copyWith({
-    int? port,
-    String? bindAddress,
-    String? sourceFilter,
-    bool? preferHardware,
-  }) => ReceiverSettings(
-    port: port ?? this.port,
-    bindAddress: bindAddress ?? this.bindAddress,
-    sourceFilter: sourceFilter ?? this.sourceFilter,
-    preferHardware: preferHardware ?? this.preferHardware,
-  );
+  ReceiverSettings copyWith({int? port, String? bindAddress, String? sourceFilter, bool? preferHardware}) =>
+      ReceiverSettings(
+        port: port ?? this.port,
+        bindAddress: bindAddress ?? this.bindAddress,
+        sourceFilter: sourceFilter ?? this.sourceFilter,
+        preferHardware: preferHardware ?? this.preferHardware,
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -119,8 +115,7 @@ class SessionStatus {
   final int? msSinceFrame;
   final int uptimeMs;
 
-  double? get aspectRatio =>
-      (width != null && height != null && height! > 0) ? width! / height! : null;
+  double? get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : null;
 
   factory SessionStatus.fromJson(Map<String, Object?> j) {
     int i(String k) => (j[k] as num?)?.toInt() ?? 0;

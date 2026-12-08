@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../state/settings.dart';
+import '../state/tiles.dart';
+import '../state/video.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// One source's video tile: the live texture at the stream's aspect ratio
+/// on black, the source badge and status pill, hover controls, a centre
+/// message whenever the picture is not live, and the stream info / link
+/// readout. A kept last frame is dimmed and labelled, never shown as live.
+class VideoTile extends ConsumerStatefulWidget {
+  const VideoTile({
+    super.key,
+    required this.view,
+    this.compact = false,
+    this.onStart,
+    this.onSwap,
+    this.onMakeMain,
+    this.onDiagnostics,
+    this.diagnostics,
+  });
+  final TileView view;
+
+  /// PiP inset / small preview: no controls, info or readout.
+  final bool compact;
+  final VoidCallback? onStart;
+  final VoidCallback? onSwap;
+  final VoidCallback? onMakeMain;
+  final VoidCallback? onDiagnostics;
+  final Widget? diagnostics;
+
+  @override
+  ConsumerState<VideoTile> createState() => _VideoTileState();
+}
+
+class _VideoTileState extends ConsumerState<VideoTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.view;
+    final textureId = ref.watch(videoTextureIdProvider(v.source)).value;
+    final lost = v.state == TileState.lost;
+    final weak = v.state == TileState.weak;
+    final border = lost
+        ? Border.all(color: C.error.withValues(alpha: 0.8), width: 2)
+        : weak
+        ? Border.all(color: C.warn.withValues(alpha: 0.9), width: 2)
+        : Border.all(color: C.border);
+    final aspect = v.aspect ?? (v.source == Source.sdr ? 4 / 3 : 16 / 9);
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Small tiles (narrow window, PiP inset) get the short message form.
+        final small = widget.compact || box.maxWidth < 560 || box.maxHeight < 320;
+        return _tile(context, v, textureId, border, aspect, weak, small);
+      },
+    );
+  }
+
+  Widget _tile(BuildContext context, TileView v, int? textureId, Border border, double aspect, bool weak, bool small) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Container(
+        key: ValueKey('tile-${v.source.name}'),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: C.canvas, borderRadius: BorderRadius.circular(R.card), border: border),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (v.showVideo && textureId != null)
+              Center(
+                child: AspectRatio(
+                  aspectRatio: aspect,
+                  child: Opacity(
+                    opacity: v.dimVideo ? 0.35 : 1,
+                    child: Texture(
+                      key: ValueKey('texture-${v.source.name}'),
+                      textureId: textureId,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ),
+                ),
+              ),
+            if (weak) const IgnorePointer(child: CustomPaint(painter: _HazardStripes())),
+            if (v.title != null && !(v.state == TileState.live || weak))
+              Center(
+                child: _Message(view: v, compact: widget.compact, small: small, onStart: widget.onStart),
+              ),
+            Positioned(
+              left: 14,
+              top: 14,
+              right: 140,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  SourceBadge(source: v.source, label: v.badge),
+                  StatusPill(state: v.state, detail: v.pillDetail),
+                ],
+              ),
+            ),
+            if (!widget.compact)
+              Positioned(
+                right: 14,
+                top: 14,
+                child: AnimatedOpacity(
+                  opacity: _hover ? 1 : 0,
+                  duration: const Duration(milliseconds: 150),
+                  child: Row(
+                    children: [
+                      if (widget.onDiagnostics != null)
+                        AppIconButton(
+                          icon: Icons.monitor_heart_outlined,
+                          tooltip: 'Diagnostics (D)',
+                          style: IconButtonStyle.overlay,
+                          onPressed: widget.onDiagnostics,
+                        ),
+                      if (widget.onSwap != null) ...[
+                        const SizedBox(width: 6),
+                        AppIconButton(
+                          icon: Icons.swap_horiz,
+                          tooltip: 'Swap feeds (X)',
+                          style: IconButtonStyle.overlay,
+                          onPressed: widget.onSwap,
+                        ),
+                      ],
+                      if (widget.onMakeMain != null) ...[
+                        const SizedBox(width: 6),
+                        AppIconButton(
+                          icon: Icons.open_in_full,
+                          tooltip: 'Make main',
+                          style: IconButtonStyle.overlay,
+                          onPressed: widget.onMakeMain,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            if (!widget.compact && widget.diagnostics != null)
+              Positioned(right: 14, top: 60, child: widget.diagnostics!),
+            if (!widget.compact && v.info != null && v.state == TileState.live)
+              Positioned(
+                left: 14,
+                bottom: 14,
+                child: OverlayChip(child: Text(v.info!, style: T.monoValue)),
+              ),
+            if (!widget.compact && v.readout.isNotEmpty)
+              Positioned(
+                left: 14,
+                bottom: 14,
+                child: OverlayChip(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final l in v.readout) Text(l, style: T.mono)],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({required this.view, required this.compact, required this.small, this.onStart});
+  final TileView view;
+  final bool compact;
+  final bool small;
+  final VoidCallback? onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = view;
+    final (icon, color) = switch (v.state) {
+      TileState.lost => (Icons.signal_wifi_off, C.error),
+      TileState.error => (Icons.error_outline, C.error),
+      TileState.off => (Icons.play_arrow_rounded, C.text2),
+      TileState.scanning => (Icons.radar, C.warn),
+      TileState.opening => (Icons.usb, C.warn),
+      _ => (v.source == Source.dji ? Icons.videocam_outlined : Icons.settings_input_antenna, C.warn),
+    };
+    final titleStyle = small ? T.section : T.overlay;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, small ? 64 : 20, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: small ? 24 : 40, color: color),
+          const SizedBox(height: 10),
+          Text(
+            v.title!,
+            key: ValueKey('tile-title-${v.source.name}'),
+            textAlign: TextAlign.center,
+            style: titleStyle.copyWith(
+              color: v.state == TileState.lost || v.state == TileState.error ? C.error : C.text,
+            ),
+          ),
+          if (!compact && v.message != null) ...[
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Text(
+                v.message!,
+                textAlign: TextAlign.center,
+                style: T.body.copyWith(color: C.text2),
+              ),
+            ),
+          ],
+          if (!compact && v.startable && onStart != null) ...[
+            const SizedBox(height: 14),
+            AppButton(label: 'Start', icon: Icons.play_arrow_rounded, kind: ButtonKind.primary, onPressed: onStart),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Amber hazard stripes along the tile edges while the signal fades.
+class _HazardStripes extends CustomPainter {
+  const _HazardStripes();
+  @override
+  void paint(Canvas canvas, Size size) {
+    const w = 12.0, step = 16.0;
+    final p = Paint()..color = C.warn.withValues(alpha: 0.9);
+    void band(Rect r, bool vertical) {
+      canvas.save();
+      canvas.clipRect(r);
+      final len = vertical ? r.height : r.width;
+      for (double t = -step; t < len + step; t += step) {
+        final path = Path();
+        if (vertical) {
+          path.moveTo(r.left, r.top + t);
+          path.lineTo(r.right, r.top + t - w / 2);
+          path.lineTo(r.right, r.top + t + w / 2 - w / 2 + step / 2);
+          path.lineTo(r.left, r.top + t + step / 2);
+        } else {
+          path.moveTo(r.left + t, r.bottom);
+          path.lineTo(r.left + t + step / 2, r.top);
+          path.lineTo(r.left + t + step, r.top);
+          path.lineTo(r.left + t + step / 2, r.bottom);
+        }
+        path.close();
+        canvas.drawPath(path, p);
+      }
+      canvas.restore();
+    }
+
+    band(Rect.fromLTWH(0, 0, w, size.height), true);
+    band(Rect.fromLTWH(size.width - w, 0, w, size.height), true);
+    band(Rect.fromLTWH(0, 0, size.width, 8), false);
+    band(Rect.fromLTWH(0, size.height - 8, size.width, 8), false);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}

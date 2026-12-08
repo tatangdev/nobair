@@ -1,107 +1,193 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpv_spectator/src/receiver/models.dart';
+import 'package:fpv_spectator/src/sdr/sdr_models.dart';
+import 'package:fpv_spectator/src/state/sdr_session.dart';
 import 'package:fpv_spectator/src/state/session.dart';
+import 'package:fpv_spectator/src/state/settings.dart';
+import 'package:fpv_spectator/src/state/ui_state.dart';
 import 'package:fpv_spectator/src/ui/home_page.dart';
+import 'package:fpv_spectator/src/ui/theme.dart';
 
 import 'fakes.dart';
 
-Future<ProviderContainer> pump(WidgetTester t, FakeBackend backend) async {
-  final overrides = await testOverrides(backend);
-  await t.binding.setSurfaceSize(const Size(1280, 800));
+Future<ProviderContainer> pump(
+  WidgetTester t,
+  FakeBackend dji, {
+  FakeSdr? sdr,
+  Map<String, Object> prefs = const {},
+}) async {
+  final overrides = await testOverrides(dji, sdr: sdr, prefs: prefs);
+  await t.binding.setSurfaceSize(const Size(1440, 900));
   await t.pumpWidget(
     ProviderScope(
       overrides: overrides,
-      child: MaterialApp(theme: ThemeData.dark(), home: const HomePage()),
+      child: MaterialApp(theme: buildTheme(), home: const HomePage()),
     ),
   );
   await t.pump();
   return ProviderScope.containerOf(t.element(find.byType(HomePage)));
 }
 
+Future<void> settle(WidgetTester t, ProviderContainer c) async {
+  c.read(sessionProvider.notifier).refresh();
+  c.read(sdrProvider.notifier).refresh();
+  await t.pump();
+  await t.pump(); // texture ids resolve asynchronously
+}
+
+Future<void> stopAll(WidgetTester t, ProviderContainer c) async {
+  c.read(sessionProvider.notifier).stop();
+  c.read(sdrProvider.notifier).stop();
+  await t.pump(const Duration(seconds: 4));
+}
+
 void main() {
-  testWidgets('idle shows instructions and no video texture', (t) async {
+  testWidgets('first run offers both sources', (t) async {
     await pump(t, FakeBackend());
-    expect(find.text('Not receiving'), findsOneWidget);
-    expect(find.text('Stopped'), findsOneWidget);
+    expect(find.byKey(const ValueKey('first-run-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('start-dji')), findsOneWidget);
+    expect(find.byKey(const ValueKey('start-sdr')), findsOneWidget);
     expect(find.byType(Texture), findsNothing);
   });
 
-  testWidgets('start shows waiting, not connected', (t) async {
-    final backend = FakeBackend();
-    await pump(t, backend);
-    await t.tap(find.byKey(const ValueKey('start-stop')));
+  testWidgets('starting DJI shows a waiting tile, not live', (t) async {
+    final dji = FakeBackend();
+    final c = await pump(t, dji);
+    await t.tap(find.byKey(const ValueKey('start-dji')));
     await t.pump();
-    expect(backend.started, isNotNull);
-    expect(find.text('Waiting for video'), findsOneWidget);
-    expect(find.text('Stop'), findsOneWidget);
+    expect(dji.started, isNotNull);
+    expect(find.byKey(const ValueKey('tile-dji')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pill-waiting')), findsOneWidget);
     expect(find.byType(Texture), findsNothing);
-    // stop to cancel the poll timer
-    await t.tap(find.byKey(const ValueKey('start-stop')));
-    await t.pump();
+    await stopAll(t, c);
   });
 
-  testWidgets('playing shows the texture; signal loss hides it', (t) async {
-    final backend = FakeBackend();
-    final c = await pump(t, backend);
-    backend.next = const SessionStatus(state: SessionState.playing, width: 1920, height: 1080);
-    await t.tap(find.byKey(const ValueKey('start-stop')));
-    await t.pump();
-    expect(find.byType(Texture), findsOneWidget);
-    expect(find.byKey(const ValueKey('overlay-title')), findsNothing);
-    final ar = t.widget<AspectRatio>(
-      find.ancestor(of: find.byType(Texture), matching: find.byType(AspectRatio)),
+  testWidgets('two sources: side by side by default, both tiles live', (t) async {
+    final dji = FakeBackend()
+      ..next = const SessionStatus(state: SessionState.playing, width: 1920, height: 1080, decodedFps: 60);
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, dji, sdr: sdr);
+    c.read(sessionProvider.notifier).start();
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    expect(find.byKey(const ValueKey('tile-dji')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tile-sdr')), findsOneWidget);
+    expect(find.byKey(const ValueKey('texture-dji')), findsOneWidget);
+    expect(find.byKey(const ValueKey('texture-sdr')), findsOneWidget);
+    expect(find.text('R4 · 5769 MHz · NTSC'), findsOneWidget, reason: 'link readout');
+    await stopAll(t, c);
+  });
+
+  testWidgets('signal lost keeps the last frame dimmed and labelled', (t) async {
+    final dji = FakeBackend()..next = const SessionStatus(state: SessionState.interrupted, msSinceDatagram: 2400);
+    final c = await pump(t, dji);
+    c.read(sessionProvider.notifier).start();
+    await settle(t, c);
+    expect(find.byKey(const ValueKey('pill-lost')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tile-title-dji')), findsOneWidget);
+    final op = t.widget<Opacity>(
+      find.ancestor(of: find.byKey(const ValueKey('texture-dji')), matching: find.byType(Opacity)).first,
     );
-    expect(ar.aspectRatio, closeTo(16 / 9, 1e-9));
+    expect(op.opacity, closeTo(0.35, 1e-9));
+    await stopAll(t, c);
+  });
 
-    backend.next = const SessionStatus(state: SessionState.interrupted, msSinceDatagram: 1500);
-    c.read(sessionProvider.notifier).refresh();
+  testWidgets('port conflict error is shown on the tile', (t) async {
+    final dji = FakeBackend()..failWith = 'UDP port 3000 is already in use by another program';
+    await pump(t, dji);
+    await t.tap(find.byKey(const ValueKey('start-dji')));
     await t.pump();
-    expect(find.byType(Texture), findsNothing, reason: 'no frozen frame during signal loss');
-    expect(find.text('Signal lost'), findsWidgets);
-    c.read(sessionProvider.notifier).stop();
+    expect(find.textContaining('already in use'), findsWidgets);
+  });
+
+  testWidgets('channels panel lists pilots and tuning one watches it', (t) async {
+    final sdr = FakeSdr()
+      ..next = sdrLive(
+        pilots: [
+          {'kind': 'hdz', 'mhz': 5695.0, 'name': 'R2', 'std': '', 'bars': 4, 'age_s': 0},
+          {'kind': 'analog', 'mhz': 5800.0, 'name': 'F4', 'std': 'PAL', 'bars': 1, 'age_s': 0},
+        ],
+      );
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(panelProvider.notifier).open(Panel.channels);
+    await t.pump();
+    expect(find.byKey(const ValueKey('channels-panel')), findsOneWidget);
+    expect(find.text('R2 · 5695 MHz'), findsOneWidget);
+    expect(find.text('HDZero'), findsWidgets);
+    expect(find.text('PAL'), findsOneWidget);
+    await t.tap(find.text('R2 · 5695 MHz'));
+    await t.pump();
+    expect(sdr.calls, contains('watch:5695:hdzero'));
+    expect(c.read(panelProvider), Panel.none);
+    await stopAll(t, c);
+  });
+
+  testWidgets('tune manually dims channels HDZero cannot use', (t) async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(panelProvider.notifier).open(Panel.tune);
+    await t.pump();
+    await t.tap(find.text('HDZero').first);
+    await t.pump();
+    final e1 = t.widget<InkWell>(find.byKey(const ValueKey('cell-E1')));
+    expect(e1.onTap, isNull);
+    await t.tap(find.byKey(const ValueKey('cell-F2')));
+    await t.pump();
+    expect(sdr.calls, contains('watch:5760:hdzero'));
+    await stopAll(t, c);
+  });
+
+  testWidgets('Space toggles the main source even after clicking a button', (t) async {
+    final dji = FakeBackend();
+    final c = await pump(t, dji);
+    await t.tap(find.byKey(const ValueKey('start-dji')));
+    await t.pump();
+    expect(c.read(sessionProvider).running, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    expect(c.read(sessionProvider).running, isFalse, reason: 'Space stops');
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    expect(c.read(sessionProvider).running, isTrue, reason: 'Space starts again');
+    await stopAll(t, c);
+  });
+
+  testWidgets('keyboard: D diagnostics, C channels, 3 PiP, Esc closes', (t) async {
+    final c = await pump(t, FakeBackend(), sdr: FakeSdr());
+    await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+    expect(c.read(settingsProvider).showDiagnostics, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await t.pump();
+    expect(c.read(panelProvider), Panel.channels);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(c.read(panelProvider), Panel.none);
+    await t.sendKeyEvent(LogicalKeyboardKey.digit3);
+    expect(c.read(settingsProvider).layout, LayoutMode.pip);
     await t.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('port conflict error is shown', (t) async {
-    final backend = FakeBackend()..failWith = 'UDP port 3000 is already in use by another program';
-    await pump(t, backend);
-    await t.tap(find.byKey(const ValueKey('start-stop')));
+  testWidgets('settings: diversity change is saved and applied', (t) async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(panelProvider.notifier).open(Panel.settings);
     await t.pump();
-    expect(find.text('Receiver error'), findsOneWidget);
-    expect(find.textContaining('already in use'), findsOneWidget);
-  });
-
-  testWidgets('invalid port blocks start', (t) async {
-    final backend = FakeBackend();
-    await pump(t, backend);
-    await t.enterText(find.byKey(const ValueKey('port-field')), '99999');
-    await t.tap(find.byKey(const ValueKey('start-stop')));
+    await t.tap(find.text('Analog / HDZero').last);
     await t.pump();
-    expect(backend.started, isNull);
-    expect(find.text('Port must be 1-65535'), findsOneWidget);
-  });
-
-  testWidgets('custom port is used and persisted', (t) async {
-    final backend = FakeBackend();
-    await pump(t, backend);
-    await t.enterText(find.byKey(const ValueKey('port-field')), '5600');
-    await t.tap(find.byKey(const ValueKey('start-stop')));
+    await t.tap(find.text('Best'));
     await t.pump();
-    expect(backend.started?.port, 5600);
-    await t.tap(find.byKey(const ValueKey('start-stop')));
-    await t.pump();
-  });
-
-  testWidgets('diagnostics panel toggles and labels unmeasurable metrics', (t) async {
-    await pump(t, FakeBackend());
-    expect(find.byKey(const ValueKey('diagnostics-panel')), findsNothing);
-    await t.tap(find.byKey(const ValueKey('diagnostics-toggle')));
-    await t.pump();
-    expect(find.byKey(const ValueKey('diagnostics-panel')), findsOneWidget);
-    expect(find.textContaining('no sequence numbers'), findsOneWidget);
-    expect(find.text('Unknown (no picture yet)'), findsOneWidget);
+    expect(c.read(settingsProvider).sdr.diversity, Diversity.best);
+    expect(sdr.calls, contains('configure:best'));
+    await stopAll(t, c);
   });
 }

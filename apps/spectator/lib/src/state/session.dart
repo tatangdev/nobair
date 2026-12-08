@@ -3,14 +3,15 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/native.dart';
 import '../receiver/models.dart';
 import '../receiver/receiver_backend.dart';
 import 'settings.dart';
 
 final receiverBackendProvider = Provider<ReceiverBackend>((ref) => FfiReceiverBackend());
 
-/// How often diagnostics are pulled from the core. Deliberately far below
-/// the video frame rate; video itself never goes through this state.
+/// How often diagnostics are pulled from the core. Far below the video frame
+/// rate; video itself never goes through this state.
 const statusPollInterval = Duration(milliseconds: 250);
 
 class SessionView {
@@ -25,24 +26,22 @@ class SessionView {
   String? get error => startError ?? status.error;
 }
 
+/// DJI (Cosmostreamer) session.
 class SessionController extends Notifier<SessionView> {
   Timer? _poll;
   ReceiverBackend get _backend => ref.read(receiverBackendProvider);
 
   @override
   SessionView build() {
-    ref.onDispose(() {
-      _poll?.cancel();
-      _poll = null;
-    });
+    ref.onDispose(() => _poll?.cancel());
     return const SessionView();
   }
 
   void start() {
-    final settings = ref.read(settingsProvider).receiver;
+    final s = ref.read(settingsProvider);
     try {
-      _backend.start(settings);
-    } on ReceiverException catch (e) {
+      _backend.start(s.receiver, keepLastFrame: s.keepLastFrame);
+    } on NativeException catch (e) {
       _poll?.cancel();
       state = SessionView(startError: e.message);
       return;

@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../state/sdr_session.dart';
+import '../state/session.dart';
+import '../state/settings.dart';
+import '../state/tiles.dart';
+import '../state/ui_state.dart';
+import '../state/video.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Unified title bar: window controls area, app name, layout switcher,
+/// Sources (one status dot per source), diagnostics, settings, fullscreen.
+/// Dragging empty space moves the window.
+class AppToolbar extends ConsumerWidget {
+  const AppToolbar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final dji = ref.watch(sessionProvider);
+    final sdr = ref.watch(sdrProvider);
+    final djiState = djiTile(
+      dji,
+      keepLastFrame: s.keepLastFrame,
+      port: s.receiver.port,
+    ).state;
+    final sdrState = sdrTile(
+      sdr,
+      keepLastFrame: s.keepLastFrame,
+      showReadout: false,
+    ).state;
+    final both = djiState.running && sdrState.running;
+    final video = ref.read(videoChannelProvider);
+    final panel = ref.watch(panelProvider);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanStart: (_) => video.startWindowDrag(),
+      onDoubleTap: () => video.zoomWindow(),
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.only(left: 84, right: 12),
+        decoration: const BoxDecoration(
+          color: Color(0xEB121417),
+          border: Border(bottom: BorderSide(color: C.border)),
+        ),
+        child: Row(
+          children: [
+            const Text('Nobair', style: T.window),
+            const Spacer(),
+            Opacity(
+              opacity: both ? 1 : 0.4,
+              child: IgnorePointer(
+                ignoring: !both,
+                child: Segmented<LayoutMode>(
+                  key: const ValueKey('layout-switcher'),
+                  options: const {
+                    LayoutMode.single: 'Single',
+                    LayoutMode.sideBySide: 'Side by side',
+                    LayoutMode.pip: 'PiP',
+                  },
+                  icons: const {
+                    LayoutMode.single: Icons.crop_square,
+                    LayoutMode.sideBySide: Icons.vertical_split_outlined,
+                    LayoutMode.pip: Icons.picture_in_picture_alt_outlined,
+                  },
+                  selected: s.layout,
+                  onSelect: (m) =>
+                      ref.read(settingsProvider.notifier).setLayout(m),
+                ),
+              ),
+            ),
+            const Spacer(),
+            ExcludeFocus(
+              child: Material(
+                color: panel == Panel.sources ? C.borderStrong : C.raised,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: const BorderSide(color: C.borderStrong),
+                ),
+                child: InkWell(
+                  key: const ValueKey('sources-button'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () =>
+                      ref.read(panelProvider.notifier).toggle(Panel.sources),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.tune, size: 16, color: C.text),
+                        const SizedBox(width: 8),
+                        const Text('Sources', style: T.label),
+                        const SizedBox(width: 10),
+                        _Dot(state: djiState),
+                        const SizedBox(width: 5),
+                        Text('DJI', style: T.caption),
+                        const SizedBox(width: 10),
+                        _Dot(state: sdrState),
+                        const SizedBox(width: 5),
+                        Text('Analog', style: T.caption),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            AppIconButton(
+              icon: Icons.monitor_heart_outlined,
+              tooltip: 'Diagnostics (D)',
+              style: s.showDiagnostics
+                  ? IconButtonStyle.active
+                  : IconButtonStyle.ghost,
+              onPressed: () =>
+                  ref.read(settingsProvider.notifier).toggleDiagnostics(),
+            ),
+            AppIconButton(
+              icon: Icons.settings_outlined,
+              tooltip: 'Settings (⌘,)',
+              onPressed: () =>
+                  ref.read(panelProvider.notifier).toggle(Panel.settings),
+            ),
+            AppIconButton(
+              icon: Icons.fullscreen,
+              tooltip: 'Fullscreen (F)',
+              onPressed: () => video.toggleFullScreen(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.state});
+  final TileState state;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 8,
+    height: 8,
+    decoration: BoxDecoration(color: stateColor(state), shape: BoxShape.circle),
+  );
+}
