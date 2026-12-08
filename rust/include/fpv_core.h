@@ -19,7 +19,8 @@ void fpv_string_free(char *s);
 /* Video hot path (platform texture). */
 typedef void (*fpv_frame_available_fn)(void *user);
 void fpv_texture_set_frame_callback(fpv_frame_available_fn cb, void *user);
-/* Returns a +1 retained CVPixelBufferRef (macOS) or NULL. */
+/* Newest picture, else the last one shown (no blank frames), else NULL after
+ * signal loss/stop. Returns a +1 retained CVPixelBufferRef (macOS). */
 void *fpv_texture_take_latest(void);
 
 #ifdef __cplusplus

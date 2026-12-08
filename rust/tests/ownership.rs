@@ -67,3 +67,45 @@ fn clear_releases_pending() {
     assert_eq!(p.counters().pending, 0);
     unsafe { fpv_buffer_release(o) };
 }
+
+#[test]
+fn display_reissues_last_picture_until_cleared() {
+    let p = Presenter::new();
+    assert!(p.take_for_display().is_none(), "nothing shown yet");
+    let (o, b) = new_buffer();
+    p.publish(b);
+
+    // First request gets the new picture; presenter keeps one reference.
+    let first = p.take_for_display().unwrap().into_raw();
+    assert_eq!(first, o);
+    assert_eq!(count(o), 3); // observer + presenter.shown + caller
+    unsafe { fpv_buffer_release(first) };
+
+    // No newer picture: the same one again, never null (no blank frame).
+    let again = p.take_for_display().unwrap().into_raw();
+    assert_eq!(again, o);
+    unsafe { fpv_buffer_release(again) };
+    assert_eq!(
+        p.counters().taken,
+        1,
+        "re-issue is not a new rendered frame"
+    );
+    assert_eq!(p.counters().reshown, 1);
+
+    // A newer picture replaces the shown one, which is then released.
+    let (o2, b2) = new_buffer();
+    p.publish(b2);
+    let newer = p.take_for_display().unwrap().into_raw();
+    assert_eq!(newer, o2);
+    unsafe { fpv_buffer_release(newer) };
+    assert_eq!(count(o), 1, "previous shown picture released");
+
+    // Signal loss / stop: nothing is shown any more.
+    p.clear();
+    assert!(p.take_for_display().is_none());
+    assert_eq!(count(o2), 1);
+    unsafe {
+        fpv_buffer_release(o);
+        fpv_buffer_release(o2);
+    }
+}

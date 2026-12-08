@@ -99,13 +99,15 @@ pub extern "C" fn fpv_texture_set_frame_callback(cb: Option<FrameAvailableFn>, u
     PRESENTER.set_notify(cb, user);
 }
 
-/// Take the newest decoded picture, or null. The caller receives one retain
-/// (macOS: CVPixelBufferRef) and must release it; Flutter's copyPixelBuffer
-/// contract does exactly that.
+/// The picture to display: the newest decoded one, or the previously shown
+/// one if nothing newer is pending (avoids blank display frames), or null
+/// after signal loss/stop. The caller receives one retain (macOS:
+/// CVPixelBufferRef) and must release it; Flutter's copyPixelBuffer contract
+/// does exactly that.
 #[no_mangle]
 pub extern "C" fn fpv_texture_take_latest() -> *mut c_void {
     PRESENTER
-        .take()
+        .take_for_display()
         .map_or(std::ptr::null_mut(), |b| b.into_raw())
 }
 
