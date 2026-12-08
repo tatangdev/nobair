@@ -198,12 +198,17 @@ impl Session {
                 .spawn(move || net_loop(socket, filter, tx, &shared, started))
                 .map_err(|e| e.to_string())?
         };
+        let keep_last = config.keep_last_frame;
         let dec_thread = {
             let shared = shared.clone();
             let presenter = presenter.clone();
             std::thread::Builder::new()
                 .name("fpv-decode".into())
-                .spawn(move || decode_loop(&mut dec, rx, &shared, &presenter, started, timeouts))
+                .spawn(move || {
+                    decode_loop(
+                        &mut dec, rx, &shared, &presenter, started, timeouts, keep_last,
+                    )
+                })
                 .map_err(|e| e.to_string())?
         };
 
@@ -390,6 +395,7 @@ fn decode_loop(
     presenter: &Presenter,
     started: Instant,
     t: Timeouts,
+    keep_last: bool,
 ) {
     let mut last_arrival: Option<Instant> = None;
     let mut cleared_for_gap = false;
@@ -448,10 +454,13 @@ fn decode_loop(
                 if s.stop.load(Ordering::Relaxed) {
                     break;
                 }
-                // Signal lost: never leave an old picture waiting to be shown.
+                // Signal lost: release the old picture unless the user wants
+                // the last frame kept (the UI then dims it, never as live).
                 if let Some(prev) = last_arrival {
                     if !cleared_for_gap && prev.elapsed() > t.signal {
-                        presenter.clear();
+                        if !keep_last {
+                            presenter.clear();
+                        }
                         cleared_for_gap = true;
                     }
                 }

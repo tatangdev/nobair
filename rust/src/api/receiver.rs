@@ -8,7 +8,7 @@ use crate::config::{Timeouts, UdpReceiverConfig};
 use crate::diagnostics::ReceiverState;
 use crate::session::{Session, Snapshot};
 use crate::video::decoder;
-use crate::PRESENTER;
+use crate::{PRESENTERS, SOURCE_DJI};
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
@@ -22,6 +22,7 @@ pub struct ReceiverSettings {
     /// Empty = accept any sender.
     pub source_filter: String,
     pub prefer_hardware: bool,
+    pub keep_last_frame: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +136,7 @@ pub fn to_config(s: &ReceiverSettings) -> Result<UdpReceiverConfig, String> {
         bind_address: parse_ip("Bind address", &s.bind_address)?,
         source_filter: parse_ip("Source filter", &s.source_filter)?,
         prefer_hardware: s.prefer_hardware,
+        keep_last_frame: s.keep_last_frame,
     };
     cfg.validate().map_err(|e| e.to_string())?;
     Ok(cfg)
@@ -148,7 +150,11 @@ pub fn start_receiver(settings: ReceiverSettings) -> Result<SessionStatus, Strin
     if let Some(old) = guard.take() {
         old.stop();
     }
-    let session = Session::start(&cfg, Timeouts::default(), Arc::clone(&PRESENTER))?;
+    let session = Session::start(
+        &cfg,
+        Timeouts::default(),
+        Arc::clone(&PRESENTERS[SOURCE_DJI]),
+    )?;
     let status = session.snapshot().into();
     *guard = Some(session);
     Ok(status)
@@ -183,6 +189,7 @@ mod tests {
             bind_address: String::new(),
             source_filter: String::new(),
             prefer_hardware: true,
+            keep_last_frame: true,
         }
     }
 

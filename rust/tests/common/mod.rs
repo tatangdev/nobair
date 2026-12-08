@@ -28,6 +28,8 @@ pub fn local_config(port: u16) -> UdpReceiverConfig {
     UdpReceiverConfig {
         port,
         bind_address: Some("127.0.0.1".parse().unwrap()),
+        // Most tests check that a lost signal releases the picture.
+        keep_last_frame: false,
         ..Default::default()
     }
 }

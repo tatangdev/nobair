@@ -2,7 +2,7 @@
 name = "fpv_core"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85"
 publish = false
 license = "GPL-2.0-or-later"
 description = "FPV Spectator shared core: receiver sessions, acquisition, decode orchestration, diagnostics"
@@ -10,6 +10,11 @@ build = "build.rs"
 
 [lib]
 crate-type = ["lib", "staticlib"]
+
+[features]
+default = ["sdr"]
+# Analog / HDZero receiver (Kepyur). Needs the third_party/kepyur submodule and build tools.
+sdr = []
 
 [dependencies]
 

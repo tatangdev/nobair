@@ -14,7 +14,7 @@ use std::ffi::{c_char, c_void, CStr, CString};
 
 use crate::api::receiver::{self, ReceiverSettings, SessionStatus};
 use crate::video::presenter::FrameAvailableFn;
-use crate::PRESENTER;
+use crate::{PRESENTERS, SOURCE_COUNT};
 
 fn write_err(err: *mut c_char, err_len: usize, msg: &str) {
     if err.is_null() || err_len == 0 {
@@ -46,6 +46,7 @@ pub extern "C" fn fpv_receiver_start(
     bind_address: *const c_char,
     source_filter: *const c_char,
     prefer_hardware: i32,
+    keep_last_frame: i32,
     err: *mut c_char,
     err_len: usize,
 ) -> i32 {
@@ -54,6 +55,7 @@ pub extern "C" fn fpv_receiver_start(
         bind_address: opt_str(bind_address),
         source_filter: opt_str(source_filter),
         prefer_hardware: prefer_hardware != 0,
+        keep_last_frame: keep_last_frame != 0,
     };
     match std::panic::catch_unwind(|| receiver::start_receiver(settings)) {
         Ok(Ok(_)) => 0,
@@ -93,23 +95,37 @@ pub unsafe extern "C" fn fpv_string_free(s: *mut c_char) {
     }
 }
 
-/// Register (or clear, with null) the frame-available callback. `user` must
-/// stay valid until the callback is cleared. Called on the decode thread.
+/// Register (or clear, with null) the frame-available callback of one
+/// source's texture (`source`: 0 = DJI, 1 = analog/HDZero). `user` must stay
+/// valid until the callback is cleared. Called on that source's decode thread.
 #[no_mangle]
-pub extern "C" fn fpv_texture_set_frame_callback(cb: Option<FrameAvailableFn>, user: *mut c_void) {
-    PRESENTER.set_notify(cb, user);
+pub extern "C" fn fpv_texture_set_frame_callback(
+    source: i32,
+    cb: Option<FrameAvailableFn>,
+    user: *mut c_void,
+) {
+    if let Some(p) = presenter(source) {
+        p.set_notify(cb, user);
+    }
 }
 
-/// The picture to display: the newest decoded one, or the previously shown
-/// one if nothing newer is pending (avoids blank display frames), or null
-/// after signal loss/stop. The caller receives one retain (macOS:
+/// The picture to display for `source`: the newest decoded one, or the
+/// previously shown one if nothing newer is pending (avoids blank display
+/// frames), or null after stop. The caller receives one retain (macOS:
 /// CVPixelBufferRef) and must release it; Flutter's copyPixelBuffer contract
 /// does exactly that.
 #[no_mangle]
-pub extern "C" fn fpv_texture_take_latest() -> *mut c_void {
-    PRESENTER
-        .take_for_display()
+pub extern "C" fn fpv_texture_take_latest(source: i32) -> *mut c_void {
+    presenter(source)
+        .and_then(|p| p.take_for_display())
         .map_or(std::ptr::null_mut(), |b| b.into_raw())
+}
+
+fn presenter(source: i32) -> Option<&'static std::sync::Arc<crate::video::presenter::Presenter>> {
+    usize::try_from(source)
+        .ok()
+        .filter(|s| *s < SOURCE_COUNT)
+        .map(|s| &PRESENTERS[s])
 }
 
 // ---- minimal JSON (flat object, no dependency) ----
@@ -233,6 +249,7 @@ mod tests {
             bad.as_ptr(),
             std::ptr::null(),
             1,
+            1,
             buf.as_mut_ptr(),
             buf.len(),
         );
@@ -249,5 +266,119 @@ mod tests {
             unsafe { CStr::from_ptr(buf.as_ptr()) }.to_bytes(),
             b"a long "
         );
+    }
+}
+
+// ---- analog / HDZero source (Kepyur radio) ----
+
+#[cfg(feature = "sdr")]
+mod sdr_ffi {
+    use super::*;
+    use crate::api::sdr as api;
+
+    /// Start the analog/HDZero receiver. Returns at once; the adapter opens
+    /// in the background (status phase "opening"). watch_hz > 0 tunes that
+    /// frequency (watch_kind 0 analog, 1 HDZero) instead of scanning.
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_start(
+        watch_hz: f64,
+        watch_kind: i32,
+        diversity: i32,
+        comb: i32,
+        hdz_format: *const c_char,
+        keep_last_frame: i32,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> i32 {
+        let fmt = opt_str(hdz_format);
+        let res = std::panic::catch_unwind(|| {
+            api::start(
+                watch_hz,
+                watch_kind,
+                diversity,
+                comb != 0,
+                &fmt,
+                keep_last_frame != 0,
+            )
+        });
+        result(res, err, err_len)
+    }
+
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_stop() {
+        let _ = std::panic::catch_unwind(api::stop);
+    }
+
+    /// systems: 1 analog, 2 HDZero, 3 both.
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_scan(systems: i32, err: *mut c_char, err_len: usize) -> i32 {
+        result(
+            std::panic::catch_unwind(|| api::scan(systems)),
+            err,
+            err_len,
+        )
+    }
+
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_stop_scan() {
+        let _ = std::panic::catch_unwind(api::stop_scan);
+    }
+
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_watch(
+        hz: f64,
+        kind: i32,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> i32 {
+        result(
+            std::panic::catch_unwind(|| api::watch(hz, kind)),
+            err,
+            err_len,
+        )
+    }
+
+    /// Apply receiver options to a running session (next watch for comb and
+    /// diversity, as in Kepyur).
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_configure(
+        diversity: i32,
+        comb: i32,
+        hdz_format: *const c_char,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> i32 {
+        let fmt = opt_str(hdz_format);
+        result(
+            std::panic::catch_unwind(|| api::configure(diversity, comb != 0, &fmt)),
+            err,
+            err_len,
+        )
+    }
+
+    /// Status JSON (ours + Kepyur's under "radio"). Free with fpv_string_free.
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_status_json() -> *mut c_char {
+        let json = std::panic::catch_unwind(api::status_json)
+            .unwrap_or_else(|_| r#"{"phase":"error","error":"internal error"}"#.to_string());
+        CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw)
+    }
+
+    fn result(
+        res: std::thread::Result<Result<(), String>>,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> i32 {
+        match res {
+            Ok(Ok(())) => 0,
+            Ok(Err(e)) => {
+                write_err(err, err_len, &e);
+                -1
+            }
+            Err(_) => {
+                write_err(err, err_len, "internal error in the analog receiver");
+                -1
+            }
+        }
     }
 }

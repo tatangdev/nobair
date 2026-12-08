@@ -91,4 +91,69 @@ fn main() {
     println!("cargo:rustc-link-lib=dylib=avutil");
     println!("cargo:rustc-link-lib=framework=CoreVideo");
     println!("cargo:rustc-link-lib=framework=CoreFoundation");
+
+    if env::var("CARGO_FEATURE_SDR").is_ok() {
+        build_sdr(&out);
+    }
+}
+
+/// Analog / HDZero receiver: Kepyur (third_party/kepyur) + our bridge
+/// (native/sdr), built with CMake + Ninja. Needs mipsel-linux-gnu binutils,
+/// pkg-config and libusb (see docs/architecture/packaging.md).
+fn build_sdr(out: &Path) {
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let src = manifest.join("../native/sdr");
+    let kepyur = manifest.join("../third_party/kepyur");
+    println!("cargo:rerun-if-changed={}", src.display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        kepyur.join("native/radio").display()
+    );
+    println!(
+        "cargo:rerun-if-changed={}",
+        kepyur.join("native/dsp").display()
+    );
+    // Xcode script phases and some shells lack Homebrew on PATH.
+    let path = format!(
+        "/opt/homebrew/bin:/usr/local/bin:{}",
+        env::var("PATH").unwrap_or_default()
+    );
+    let build = out.join("sdr");
+    run(Command::new("cmake")
+        .env("PATH", &path)
+        .arg("-S")
+        .arg(&src)
+        .arg("-B")
+        .arg(&build)
+        .args(["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-Wno-dev"]));
+    run(Command::new("cmake")
+        .env("PATH", &path)
+        .arg("--build")
+        .arg(&build)
+        .args(["--target", "fpv_sdr"]));
+    let list = std::fs::read_to_string(build.join("link_libs.txt")).expect("link_libs.txt");
+    for lib in list.lines().filter(|l| !l.trim().is_empty()) {
+        let p = Path::new(lib.trim());
+        let name = p.file_stem().unwrap().to_string_lossy();
+        println!(
+            "cargo:rustc-link-search=native={}",
+            p.parent().unwrap().display()
+        );
+        println!(
+            "cargo:rustc-link-lib=static={}",
+            name.trim_start_matches("lib")
+        );
+    }
+    let libs = Command::new("pkg-config")
+        .env("PATH", &path)
+        .args(["--libs-only-L", "libusb-1.0"])
+        .output()
+        .expect("pkg-config (brew install pkgconf)");
+    for flag in String::from_utf8_lossy(&libs.stdout).split_whitespace() {
+        if let Some(dir) = flag.strip_prefix("-L") {
+            println!("cargo:rustc-link-search=native={dir}");
+        }
+    }
+    println!("cargo:rustc-link-lib=dylib=usb-1.0");
+    println!("cargo:rustc-link-lib=dylib=c++");
 }

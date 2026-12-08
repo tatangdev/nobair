@@ -198,3 +198,21 @@ fn repeated_start_stop_is_clean() {
     }
     UdpSocket::bind(("127.0.0.1", port)).expect("port free");
 }
+
+#[test]
+fn keep_last_frame_holds_picture_through_signal_loss() {
+    let p = Arc::new(Presenter::new());
+    let port = free_port();
+    let mut cfg = local_config(port);
+    cfg.keep_last_frame = true;
+    let s = Session::start(&cfg, Timeouts::default(), p.clone()).unwrap();
+    send_stream(port, &fixture("testsrc_320x240_30fps.h264"), BLOCK, PACE);
+    wait_for(&s, Duration::from_secs(3), is(ReceiverState::Playing));
+    assert!(p.take_for_display().is_some());
+    wait_for(&s, Duration::from_secs(3), is(ReceiverState::Interrupted));
+    std::thread::sleep(Duration::from_millis(200));
+    // State says interrupted (UI dims it), but the last picture is still there.
+    assert!(p.take_for_display().is_some(), "last frame kept");
+    s.stop();
+    assert!(p.take_for_display().is_none(), "released on stop");
+}

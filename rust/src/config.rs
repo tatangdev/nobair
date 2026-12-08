@@ -17,6 +17,9 @@ pub struct UdpReceiverConfig {
     pub source_filter: Option<IpAddr>,
     /// Request VideoToolbox (or the platform hardware decoder).
     pub prefer_hardware: bool,
+    /// On signal loss keep the last picture available to the display (the UI
+    /// dims it and labels it as not live) instead of releasing it.
+    pub keep_last_frame: bool,
 }
 
 impl Default for UdpReceiverConfig {
@@ -26,6 +29,7 @@ impl Default for UdpReceiverConfig {
             bind_address: None,
             source_filter: None,
             prefer_hardware: true,
+            keep_last_frame: true,
         }
     }
 }
