@@ -1,6 +1,6 @@
 # UX design notes
 
-Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtKI3fx (draft 2, 2026-12-08). It holds 12 screens, a component page with dark tokens, and a UX notes page.
+Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtKI3fx (draft 3, 2026-12-08). It holds 12 screens, a component page with dark tokens, and a UX notes page.
 
 ## Decisions (user, 2026-12-08)
 
@@ -15,6 +15,24 @@ Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtK
   - Settings: colour filter, diversity (Combine/Best) and HDZero format, with costly options marked "More CPU".
   - Keys: C, S, F and Esc.
 - **Signal loss:** the default is to keep the last frame dimmed, with the time since the loss. A setting switches to hiding the video. A held frame is never labelled live.
+
+## Design system (draft 3, based on screen 10 "Tune manually")
+
+- **Colour roles:**
+  - canvas black for video;
+  - surface for sheets, drawers and panels;
+  - raised plus a 1 px border for cards, cells and inputs.
+- **Accent:** one sky-blue accent (`color/accent/*`) for every selection, primary action, toggle, progress and focus.
+- **Status colours:** green, amber and red mean status only.
+- **Sources:** told apart by icon and label, not colour. HDZero keeps its purple system badge.
+- **Typography:** Inter for interface text; JetBrains Mono (`Mono/*` text styles) for data such as channels, frequencies, fps, dBm, ports and diagnostics.
+- **Segmented controls:** all built from one `SegmentItem` component, with a dark track and a light selected segment.
+- **Buttons:**
+  - Primary: accent fill.
+  - Secondary: raised plus border.
+  - Danger: red outline.
+- **Overlays on video:** one recipe, black at 55–60 % with a 1 px strong border and radius 6.
+- **Sheets:** Tune manually and Settings open full-window, with a ‹ back link.
 
 ## Screens
 
