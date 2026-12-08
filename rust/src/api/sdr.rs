@@ -2,7 +2,7 @@
 //! Analog / HDZero source control. One session, process-wide, independent of
 //! the DJI session (both can run at once).
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::sdr::{Diversity, ScanSystems, SdrOptions, SdrSession, StartAction, VideoKind};
 use crate::{PRESENTERS, SOURCE_SDR};
@@ -74,7 +74,7 @@ pub fn start(
     } else {
         StartAction::Scan(ScanSystems::Both)
     };
-    let mut g = SESSION.lock().unwrap();
+    let mut g = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(old) = g.take() {
         old.stop();
     }
@@ -87,14 +87,21 @@ pub fn start(
 }
 
 pub fn stop() {
-    let old = SESSION.lock().unwrap().take();
+    let old = SESSION
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
     if let Some(s) = old {
         s.stop();
     }
 }
 
 fn with<T>(f: impl FnOnce(&SdrSession) -> Result<T, String>) -> Result<T, String> {
-    match SESSION.lock().unwrap().as_ref() {
+    match SESSION
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+    {
         Some(s) => f(s),
         None => Err("The analog receiver is not started.".into()),
     }
@@ -123,7 +130,11 @@ pub fn configure(div: i32, comb: bool, fmt: &str) -> Result<(), String> {
 }
 
 pub fn status_json() -> String {
-    match SESSION.lock().unwrap().as_ref() {
+    match SESSION
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+    {
         Some(s) => s.status_json(),
         None => r#"{"phase":"off","error":null,"frames":0,"radio":null}"#.to_string(),
     }
@@ -142,7 +153,13 @@ mod tests {
 
     #[test]
     fn not_started_errors() {
-        assert!(scan(3).is_err() || SESSION.lock().unwrap().is_some());
+        assert!(
+            scan(3).is_err()
+                || SESSION
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .is_some()
+        );
         assert!(systems(9).is_err());
         assert!(start(2.4e9, 0, 1, false, "auto", true)
             .unwrap_err()

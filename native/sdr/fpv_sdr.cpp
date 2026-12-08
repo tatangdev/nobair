@@ -23,6 +23,9 @@ struct FpvSdr {
   FpvSdrFrameFn cb = nullptr;
   void *user = nullptr;
 #ifdef __APPLE__
+  // Shared by Kepyur's analog and HDZero decode threads (a retune can
+  // overlap a conversion), so the pool is only touched under this lock.
+  std::mutex pool_mutex;
   CVPixelBufferPoolRef pool = nullptr;
   int pool_w = 0, pool_h = 0;
 #endif
@@ -63,6 +66,7 @@ CVPixelBufferPoolRef make_pool(int w, int h) {
 // Kepyur pictures are R,G,B,0 bytes; Flutter's macOS texture wants BGRA with
 // opaque alpha. One pass, a few hundred microseconds for 720 x 484.
 void *to_pixel_buffer(FpvSdr *s, const kp::Frame &f) {
+  std::lock_guard<std::mutex> lock(s->pool_mutex);
   if (!s->pool || s->pool_w != f.width || s->pool_h != f.height) {
     if (s->pool) CVPixelBufferPoolRelease(s->pool);
     s->pool = make_pool(f.width, f.height);

@@ -109,11 +109,21 @@ impl Presenter {
 
     /// Drop the pending and the last shown picture so a stale frame is never
     /// shown later.
+    /// Also notifies the platform: Flutter caches the last image and only
+    /// asks again after a frame-available call, so without it a cleared
+    /// picture would stay on screen.
     pub fn clear(&self) {
         let old = self.slot.lock().unwrap().take();
         let shown = self.shown.lock().unwrap().take();
+        let had = old.is_some() || shown.is_some();
         drop(old);
         drop(shown);
+        if had {
+            if let Some(n) = self.notify.lock().unwrap().as_ref() {
+                // SAFETY: registered by the platform, valid until unregistered.
+                unsafe { (n.cb)(n.user) }
+            }
+        }
     }
 
     pub fn set_notify(&self, cb: Option<FrameAvailableFn>, user: *mut c_void) {

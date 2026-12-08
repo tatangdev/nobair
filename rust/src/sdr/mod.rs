@@ -100,6 +100,27 @@ enum Phase {
 
 const NONE: u64 = u64::MAX;
 
+/// Cleanup of a session stopped while its adapter was still opening. A new
+/// session must not open the adapter until this has finished, or two radios
+/// would race for the same USB device.
+static REAPER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+
+fn adapter_busy() -> bool {
+    let mut g = REAPER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match g.as_ref() {
+        Some(h) if !h.is_finished() => true,
+        Some(_) => {
+            if let Some(h) = g.take() {
+                let _ = h.join();
+            }
+            false
+        }
+        None => false,
+    }
+}
+
 /// Shared with the frame callback (Kepyur's decode thread).
 struct Inner {
     presenter: Arc<Presenter>,
@@ -164,6 +185,11 @@ impl SdrSession {
         opts: SdrOptions,
         action: StartAction,
     ) -> Result<SdrSession, String> {
+        if adapter_busy() {
+            return Err(
+                "The USB adapter is still closing from the last session. Try again in a few seconds.".into(),
+            );
+        }
         presenter.clear();
         let taken_at_start = presenter.counters().taken;
         let inner = Arc::new(Inner {
@@ -225,9 +251,18 @@ impl SdrSession {
     }
 
     pub fn scan(&self, systems: ScanSystems) -> Result<(), String> {
-        self.inner.presenter.clear();
         // SAFETY: valid handle under the lock.
-        self.with_ready(|r| unsafe { fpv_sdr_scan(r, systems as i32, 0.0, 0) })
+        self.with_ready(|r| unsafe { fpv_sdr_scan(r, systems as i32, 0.0, 0) })?;
+        self.new_picture_source();
+        Ok(())
+    }
+
+    /// After a retune or scan the old pilot's picture must not be shown as
+    /// "last frame" of the new one: drop it and restart the frame counters.
+    fn new_picture_source(&self) {
+        self.inner.frames.store(0, Ordering::Relaxed);
+        self.inner.last_frame_ns.store(NONE, Ordering::Relaxed);
+        self.inner.presenter.clear();
     }
 
     pub fn stop_scan(&self) -> Result<(), String> {
@@ -238,8 +273,9 @@ impl SdrSession {
         if !(5.0e9..=6.1e9).contains(&hz) {
             return Err(format!("{:.0} MHz is outside the 5.8 GHz band.", hz / 1e6));
         }
-        self.inner.presenter.clear(); // a different pilot: drop the old picture
-        self.with_ready(|r| unsafe { fpv_sdr_watch(r, hz, kind as i32) })
+        self.with_ready(|r| unsafe { fpv_sdr_watch(r, hz, kind as i32) })?;
+        self.new_picture_source(); // a different pilot: drop the old picture
+        Ok(())
     }
 
     pub fn idle(&self) -> Result<(), String> {
@@ -353,13 +389,16 @@ impl SdrSession {
             // reaper that waits for it, so the UI thread never waits 5 s.
             let raw = self.raw.clone();
             let cb_user = std::mem::replace(&mut self.cb_user, std::ptr::null()) as usize;
-            std::thread::spawn(move || {
+            let reaper = std::thread::spawn(move || {
                 let _ = h.join();
                 if let Some(h) = raw.lock().unwrap().take() {
                     unsafe { fpv_sdr_free(h.0.as_ptr()) };
                 }
                 unsafe { drop(Arc::from_raw(cb_user as *const Inner)) };
             });
+            *REAPER
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reaper);
         }
         self.inner.presenter.clear();
     }

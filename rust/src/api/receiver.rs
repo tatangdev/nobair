@@ -2,7 +2,7 @@
 //! Receiver session control. One session at a time, process-wide.
 
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::config::{Timeouts, UdpReceiverConfig};
 use crate::diagnostics::ReceiverState;
@@ -146,7 +146,7 @@ pub fn to_config(s: &ReceiverSettings) -> Result<UdpReceiverConfig, String> {
 /// port is released before it is bound again).
 pub fn start_receiver(settings: ReceiverSettings) -> Result<SessionStatus, String> {
     let cfg = to_config(&settings)?;
-    let mut guard = SESSION.lock().unwrap();
+    let mut guard = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(old) = guard.take() {
         old.stop();
     }
@@ -162,14 +162,21 @@ pub fn start_receiver(settings: ReceiverSettings) -> Result<SessionStatus, Strin
 
 /// Stop and release the socket, decoder and any pending picture.
 pub fn stop_receiver() {
-    let old = SESSION.lock().unwrap().take();
+    let old = SESSION
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
     if let Some(s) = old {
         s.stop();
     }
 }
 
 pub fn receiver_status() -> SessionStatus {
-    match SESSION.lock().unwrap().as_ref() {
+    match SESSION
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+    {
         Some(s) => s.snapshot().into(),
         None => Snapshot::idle(decoder::backend_version()).into(),
     }

@@ -209,7 +209,16 @@ impl Session {
                         &mut dec, rx, &shared, &presenter, started, timeouts, keep_last,
                     )
                 })
-                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())
+        };
+        let dec_thread = match dec_thread {
+            Ok(t) => t,
+            Err(e) => {
+                // Don't leave the network thread holding the port.
+                shared.stop.store(true, Ordering::SeqCst);
+                let _ = net.join();
+                return Err(e);
+            }
         };
 
         let window = Duration::from_secs(1);

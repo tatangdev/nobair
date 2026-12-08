@@ -382,3 +382,62 @@ mod sdr_ffi {
         }
     }
 }
+
+/// Built without the `sdr` feature: the analog / HDZero entry points still
+/// exist (Dart and Swift resolve them), but every call reports that the
+/// receiver is not part of this build instead of crashing.
+#[cfg(not(feature = "sdr"))]
+mod sdr_stubs {
+    use super::*;
+    const MSG: &str = "This build does not include the analog / HDZero receiver.";
+
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_start(
+        _watch_hz: f64,
+        _watch_kind: i32,
+        _diversity: i32,
+        _comb: i32,
+        _hdz_format: *const c_char,
+        _keep_last_frame: i32,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> i32 {
+        write_err(err, err_len, MSG);
+        -1
+    }
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_stop() {}
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_scan(_systems: i32, err: *mut c_char, err_len: usize) -> i32 {
+        write_err(err, err_len, MSG);
+        -1
+    }
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_stop_scan() {}
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_watch(
+        _hz: f64,
+        _kind: i32,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> i32 {
+        write_err(err, err_len, MSG);
+        -1
+    }
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_configure(
+        _diversity: i32,
+        _comb: i32,
+        _hdz_format: *const c_char,
+        err: *mut c_char,
+        err_len: usize,
+    ) -> i32 {
+        write_err(err, err_len, MSG);
+        -1
+    }
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_status_json() -> *mut c_char {
+        CString::new(r#"{"phase":"off","error":null,"frames":0,"radio":null}"#)
+            .map_or(std::ptr::null_mut(), CString::into_raw)
+    }
+}

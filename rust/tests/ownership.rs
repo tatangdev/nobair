@@ -110,3 +110,40 @@ fn display_reissues_last_picture_until_cleared() {
         fpv_buffer_release(o2);
     }
 }
+
+static NOTIFIED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+unsafe extern "C" fn count_notify(_user: *mut c_void) {
+    NOTIFIED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Flutter caches the last image until told a frame changed, so clearing a
+/// picture must notify too (otherwise the old picture stays on screen).
+#[test]
+fn clear_notifies_the_display() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let p = Presenter::new();
+    p.set_notify(Some(count_notify), std::ptr::null_mut());
+    let (o, b) = new_buffer();
+    p.publish(b);
+    assert_eq!(NOTIFIED.load(SeqCst), 1);
+    let shown = p.take_for_display().unwrap();
+    drop(shown);
+    p.clear();
+    assert_eq!(
+        NOTIFIED.load(SeqCst),
+        2,
+        "clear tells the display to re-ask"
+    );
+    assert!(
+        p.take_for_display().is_none(),
+        "and then there is nothing to show"
+    );
+    p.clear();
+    assert_eq!(
+        NOTIFIED.load(SeqCst),
+        2,
+        "clearing an empty presenter does not notify"
+    );
+    p.set_notify(None, std::ptr::null_mut());
+    unsafe { fpv_buffer_release(o) };
+}
