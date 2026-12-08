@@ -50,7 +50,7 @@ jobs:
 
   rust-dji-only:
     name: Rust core, DJI-only (macOS)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 25
     env:
       # FFmpeg from Homebrew is a development dependency only (see
