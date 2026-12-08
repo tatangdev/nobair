@@ -5,12 +5,21 @@ import FlutterMacOS
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
-    let windowFrame = self.frame
     self.contentViewController = flutterViewController
-    self.setFrame(windowFrame, display: true)
+    // Open large enough for two 16:9 tiles side by side, then remember the
+    // user's size and position.
+    self.setContentSize(NSSize(width: 1440, height: 900))
+    self.center()
+    self.setFrameAutosaveName("NobairMainWindow")
     self.backgroundColor = .black
-    self.title = "FPV Spectator"
-    self.minSize = NSSize(width: 480, height: 320)
+    self.title = "Nobair"
+    self.minSize = NSSize(width: 960, height: 600)
+    // Unified toolbar: Flutter draws under the transparent title bar; the
+    // traffic lights sit over the left of our toolbar (84 px reserved).
+    self.titlebarAppearsTransparent = true
+    self.titleVisibility = .hidden
+    self.styleMask.insert(.fullSizeContentView)
+    self.isMovableByWindowBackground = false
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     VideoTexturePlugin.register(
