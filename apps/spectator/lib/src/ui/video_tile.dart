@@ -58,7 +58,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
       builder: (context, box) {
         // Small tiles (narrow window, PiP inset) get the short message form.
         final room = box.maxWidth - (!widget.compact && widget.diagnostics != null ? 328 : 0);
-      final small = widget.compact || room < 560 || box.maxHeight < 320;
+        final small = widget.compact || room < 560 || box.maxHeight < 320;
         return _tile(context, v, textureId, border, aspect, weak, small);
       },
     );
@@ -152,7 +152,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                       if (widget.onDiagnostics != null)
                         AppIconButton(
                           icon: Icons.monitor_heart_outlined,
-                          tooltip: 'Diagnostics (D)',
+                          tooltip: 'Diagnostics for this feed',
                           style: IconButtonStyle.overlay,
                           onPressed: widget.onDiagnostics,
                         ),
@@ -179,7 +179,16 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 ),
               ),
             if (!widget.compact && widget.diagnostics != null)
-              Positioned(right: 14, top: 60, child: widget.diagnostics!),
+              // never taller than the tile: scrolls instead of being cut off
+              Positioned(
+                right: 14,
+                top: 60,
+                bottom: 14,
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: SingleChildScrollView(child: widget.diagnostics!),
+                ),
+              ),
             if (!widget.compact && v.info != null && v.state == TileState.live)
               Positioned(
                 left: 14,

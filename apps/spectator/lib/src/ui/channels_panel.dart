@@ -59,6 +59,19 @@ class ChannelsPanel extends ConsumerWidget {
               ),
             ],
           ),
+          // command errors (scan / tune / settings) while the receiver runs
+          if (v.running && v.error != null)
+            Container(
+              key: const ValueKey('channels-error'),
+              margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: C.error.withValues(alpha: .1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: C.error.withValues(alpha: .5)),
+              ),
+              child: Text(v.error!, style: T.caption.copyWith(color: C.error)),
+            ),
           if (!ready)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -100,7 +113,7 @@ class ChannelsPanel extends ConsumerWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 16, 16),
-              child: r!.scanning
+              child: r != null && r.scanning
                   ? Row(
                       children: [
                         Expanded(

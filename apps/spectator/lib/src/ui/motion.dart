@@ -190,6 +190,9 @@ class PanelPresence extends StatefulWidget {
 
 class _PanelPresenceState extends State<PanelPresence> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, value: widget.open ? 1 : 0);
+  // CurvedAnimation only switches curves when a run completes, so reopening
+  // a panel that is still closing continues smoothly instead of jumping.
+  late final CurvedAnimation _t = CurvedAnimation(parent: _c, curve: Ease.out, reverseCurve: Ease.inn.flipped);
   Widget? _last;
 
   @override
@@ -210,6 +213,7 @@ class _PanelPresenceState extends State<PanelPresence> with SingleTickerProvider
 
   @override
   void dispose() {
+    _t.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -221,13 +225,12 @@ class _PanelPresenceState extends State<PanelPresence> with SingleTickerProvider
       animation: _c,
       builder: (context, _) {
         if (_c.value == 0 && !widget.open) return const SizedBox.shrink();
-        final opening = _c.status == AnimationStatus.forward || _c.status == AnimationStatus.completed;
-        final t = (opening ? Ease.out : Ease.inn.flipped).transform(_c.value);
+        final t = _t.value;
         final child = IgnorePointer(ignoring: !widget.open, child: _last ?? widget.child);
         if (widget.motion == PanelMotion.slideFromRight) {
           return FractionalTranslation(translation: Offset(1 - t, 0), child: child);
         }
-        final dy = opening ? 24 * (1 - t) : 16 * (1 - t);
+        final dy = 24 * (1 - t);
         return Opacity(
           opacity: Ease.colour.transform(_c.value),
           child: Transform.translate(offset: Offset(0, dy), child: child),
@@ -309,19 +312,24 @@ class GlideList extends StatefulWidget {
 }
 
 class _GlideListState extends State<GlideList> {
+  Key _idOf(int i) => widget.children[i].key ?? ValueKey<int>(i);
+
   final _stack = GlobalKey();
-  final List<GlobalKey> _keys = [];
-  int? _hover;
+  // One measuring key per child identity (the child's own key), so rows
+  // keep their state when others are inserted above them.
+  final Map<Key, GlobalKey> _keys = {};
+  Key? _hover;
   Rect? _rect;
   bool _wasVisible = false;
 
   void _measure() {
     if (!mounted) return;
-    final idx = _hover ?? widget.selected;
+    final sel = widget.selected;
+    final id = _hover ?? (sel != null && sel < widget.children.length ? _idOf(sel) : null);
     Rect? r;
-    if (idx != null && idx < _keys.length) {
+    if (id != null && _keys[id] != null) {
       final stack = _stack.currentContext?.findRenderObject() as RenderBox?;
-      final row = _keys[idx].currentContext?.findRenderObject() as RenderBox?;
+      final row = _keys[id]!.currentContext?.findRenderObject() as RenderBox?;
       if (stack != null && row != null && stack.hasSize && row.hasSize) {
         r = row.localToGlobal(Offset.zero, ancestor: stack) & row.size;
       }
@@ -331,9 +339,12 @@ class _GlideListState extends State<GlideList> {
 
   @override
   Widget build(BuildContext context) {
-    while (_keys.length < widget.children.length) {
-      _keys.add(GlobalKey());
+    final ids = [for (var i = 0; i < widget.children.length; i++) _idOf(i)];
+    _keys.removeWhere((k, _) => !ids.contains(k));
+    for (final id in ids) {
+      _keys.putIfAbsent(id, GlobalKey.new);
     }
+    if (_hover != null && !ids.contains(_hover)) _hover = null;
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     final visible = _rect != null;
     final glide = visible && _wasVisible;
@@ -365,10 +376,11 @@ class _GlideListState extends State<GlideList> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < widget.children.length; i++)
+              for (final (i, id) in ids.indexed)
                 MouseRegion(
-                  onEnter: (_) => setState(() => _hover = i),
-                  child: KeyedSubtree(key: _keys[i], child: widget.children[i]),
+                  key: id,
+                  onEnter: (_) => setState(() => _hover = id),
+                  child: KeyedSubtree(key: _keys[id], child: widget.children[i]),
                 ),
             ],
           ),

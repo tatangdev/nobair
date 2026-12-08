@@ -72,6 +72,8 @@ String _ago(int? ms) => ms == null
     : '${(ms / 1000).toStringAsFixed(1)} s';
 
 TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}) {
+  // A running session keeps the value it started with.
+  keepLastFrame = v.keepLastFrame ?? keepLastFrame;
   final s = v.status;
   const badge = 'DJI · Cosmostreamer';
   if (!v.running && v.startError == null) {
@@ -176,6 +178,7 @@ List<String> sdrReadout(SdrStatus s) {
 
 TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showReadout}) {
   final s = v.status;
+  keepLastFrame = s.keepLastFrame ?? keepLastFrame;
   final badge = _sdrBadge(s);
   if (!v.running) {
     return TileView(
@@ -234,7 +237,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       state: TileState.waiting,
       badge: badge,
       title: 'No channel',
-      message: 'Scan (C) or tune manually to pick a pilot',
+      message: 'Open Channels (C) to scan, or tune manually',
     );
   }
   final fresh = s.frames > 0 && (s.msSinceFrame ?? 1 << 30) <= 500;

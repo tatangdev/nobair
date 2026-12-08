@@ -103,7 +103,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   @override
   AppSettings build() {
-    final p = _p;
+    try {
+      return _read(_p);
+    } catch (_) {
+      // A saved value of the wrong type (older version, hand-edited plist)
+      // must not stop the app from starting: fall back to defaults.
+      return const AppSettings();
+    }
+  }
+
+  AppSettings _read(SharedPreferences p) {
     final port = p.getInt(_kPort);
     T byName<T extends Enum>(List<T> values, String? name, T fallback) =>
         values.where((v) => v.name == name).firstOrNull ?? fallback;

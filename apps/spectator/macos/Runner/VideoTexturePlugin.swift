@@ -92,10 +92,20 @@ final class VideoTexturePlugin: NSObject, FlutterPlugin {
     fpv_texture_set_frame_callback(source, { user in
       guard let user else { return }
       let s = Unmanaged<TextureSlot>.fromOpaque(user).takeUnretainedValue()
-      // FlutterTextureRegistry.textureFrameAvailable is thread-safe.
-      s.registry.textureFrameAvailable(s.id)
+      // Called on a decode thread. The engine expects textureFrameAvailable
+      // on the platform (main) thread (shell.cc DCHECK), so hop there.
+      DispatchQueue.main.async { s.registry.textureFrameAvailable(s.id) }
     }, user)
     return id
+  }
+
+  /// Stop both sources and detach the callbacks before the engine shuts
+  /// down, so no decode thread touches a destroyed engine on quit.
+  static func shutdown() {
+    fpv_texture_set_frame_callback(0, nil, nil)
+    fpv_texture_set_frame_callback(1, nil, nil)
+    fpv_receiver_stop()
+    fpv_sdr_session_stop()
   }
 
   deinit {

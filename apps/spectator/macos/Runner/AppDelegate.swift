@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 import Cocoa
 import FlutterMacOS
 
@@ -9,5 +10,10 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
+  }
+
+  override func applicationWillTerminate(_ notification: Notification) {
+    VideoTexturePlugin.shutdown()
+    super.applicationWillTerminate(notification)
   }
 }

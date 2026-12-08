@@ -15,8 +15,12 @@ final receiverBackendProvider = Provider<ReceiverBackend>((ref) => FfiReceiverBa
 const statusPollInterval = Duration(milliseconds: 250);
 
 class SessionView {
-  const SessionView({this.running = false, this.status = SessionStatus.idle, this.startError});
+  const SessionView({this.running = false, this.status = SessionStatus.idle, this.startError, this.keepLastFrame});
   final bool running;
+
+  /// The keep-last-frame value this session was started with (the native
+  /// side does not change it mid-session).
+  final bool? keepLastFrame;
   final SessionStatus status;
 
   /// Synchronous start failure (bad address, port in use, decoder missing).
@@ -46,7 +50,7 @@ class SessionController extends Notifier<SessionView> {
       state = SessionView(startError: e.message);
       return;
     }
-    state = SessionView(running: true, status: _backend.status());
+    state = SessionView(running: true, status: _backend.status(), keepLastFrame: s.keepLastFrame);
     _poll?.cancel();
     _poll = Timer.periodic(statusPollInterval, (_) => refresh());
   }
@@ -62,7 +66,7 @@ class SessionController extends Notifier<SessionView> {
 
   void refresh() {
     if (!state.running) return;
-    state = SessionView(running: true, status: _backend.status());
+    state = SessionView(running: true, status: _backend.status(), keepLastFrame: state.keepLastFrame);
   }
 }
 

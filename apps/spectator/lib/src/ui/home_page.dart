@@ -86,9 +86,13 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// Global handler: runs before focus traversal, so Space works no matter
   /// which control was clicked last (buttons never take focus either).
   bool _onKey(KeyEvent e) {
-    if (e is! KeyDownEvent || _typing()) return false;
+    if (e is! KeyDownEvent) return false;
     final k = e.logicalKey;
     final meta = HardwareKeyboard.instance.isMetaPressed;
+    // Esc (close panel) and ⌘, (settings) work even while typing; the other
+    // single-letter shortcuts must not steal keys from a text field.
+    final always = k == LogicalKeyboardKey.escape || (meta && k == LogicalKeyboardKey.comma);
+    if (!always && _typing()) return false;
     final settings = ref.read(settingsProvider.notifier);
     final panel = ref.read(panelProvider.notifier);
     final video = ref.read(videoChannelProvider);
@@ -139,6 +143,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
   }
 
+  bool _wasLive = false;
+
+  /// Arm auto-hide once when something becomes live (not on every poll,
+  /// which would keep resetting the timer).
+  void _armIfLive() {
+    final live = _anyLive();
+    final becameLive = live && !_wasLive;
+    _wasLive = live;
+    if (becameLive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _poke();
+      });
+    }
+  }
+
   void _poke() {
     if (!_controlsVisible) setState(() => _controlsVisible = true);
     _hideTimer?.cancel();
@@ -157,6 +176,16 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    // A source going live after the last mouse move still arms auto-hide.
+    ref.listen(sessionProvider, (_, _) => _armIfLive());
+    ref.listen(sdrProvider, (prev, next) {
+      _armIfLive();
+      // Channels / Tune act on the analog receiver: close them when it stops.
+      if ((prev?.running ?? false) && !next.running) {
+        final p = ref.read(panelProvider);
+        if (p == Panel.channels || p == Panel.tune) ref.read(panelProvider.notifier).close();
+      }
+    });
     final s = ref.watch(settingsProvider);
     final dji = ref.watch(sessionProvider);
     final sdr = ref.watch(sdrProvider);
@@ -170,8 +199,18 @@ class _HomePageState extends ConsumerState<HomePage> {
     Widget tile(Source x, {bool compact = false, bool swappable = false, bool makeMain = false}) => VideoTile(
       view: viewOf(x),
       compact: compact,
-      onStart: () =>
-          x == Source.dji ? ref.read(sessionProvider.notifier).start() : ref.read(sdrProvider.notifier).start(),
+      // From an error state this is a restart: stop first, then start.
+      onStart: () {
+        if (x == Source.dji) {
+          final c = ref.read(sessionProvider.notifier);
+          if (ref.read(sessionProvider).running) c.stop();
+          c.start();
+        } else {
+          final c = ref.read(sdrProvider.notifier);
+          if (ref.read(sdrProvider).running) c.stop();
+          c.start();
+        }
+      },
       onSwap: swappable ? () => ref.read(settingsProvider.notifier).swap() : null,
       onMakeMain: makeMain
           ? () {

@@ -24,94 +24,106 @@ class AppToolbar extends ConsumerWidget {
     final sdr = ref.watch(sdrProvider);
     final djiState = djiTile(dji, keepLastFrame: s.keepLastFrame, port: s.receiver.port).state;
     final sdrState = sdrTile(sdr, keepLastFrame: s.keepLastFrame, showReadout: false).state;
-    final both = djiState.running && sdrState.running;
+    // A failed start leaves the tile in an error state but the source is not
+    // running: only real sessions count.
+    final both = dji.running && sdr.running;
     final video = ref.read(videoChannelProvider);
     final panel = ref.watch(panelProvider);
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
+    // Window drag / double-click zoom only on empty areas (title, gaps), so
+    // control clicks are never delayed by a double-tap recognizer or lost to
+    // a small drag.
+    Widget dragArea(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onPanStart: (_) => video.startWindowDrag(),
       onDoubleTap: () => video.zoomWindow(),
-      child: Container(
-        height: 52,
-        padding: const EdgeInsets.only(left: 84, right: 12),
-        decoration: const BoxDecoration(
-          color: Color(0xEB121417),
-          border: Border(bottom: BorderSide(color: C.border)),
-        ),
-        child: Row(
-          children: [
-            const Text('Nobair', style: T.window),
-            const Spacer(),
-            Opacity(
-              opacity: both ? 1 : 0.4,
-              child: IgnorePointer(
-                ignoring: !both,
-                child: Segmented<LayoutMode>(
-                  key: const ValueKey('layout-switcher'),
-                  options: const {
-                    LayoutMode.single: 'Single',
-                    LayoutMode.sideBySide: 'Side by side',
-                    LayoutMode.pip: 'PiP',
-                  },
-                  icons: const {
-                    LayoutMode.single: Icons.crop_square,
-                    LayoutMode.sideBySide: Icons.vertical_split_outlined,
-                    LayoutMode.pip: Icons.picture_in_picture_alt_outlined,
-                  },
-                  selected: s.layout,
-                  onSelect: (m) => ref.read(settingsProvider.notifier).setLayout(m),
-                ),
+      child: child,
+    );
+
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.only(left: 84, right: 12),
+      decoration: const BoxDecoration(
+        color: Color(0xEB121417),
+        border: Border(bottom: BorderSide(color: C.border)),
+      ),
+      child: Row(
+        children: [
+          dragArea(
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Nobair', style: T.window),
+            ),
+          ),
+          Expanded(child: dragArea(const SizedBox.expand())),
+          Opacity(
+            opacity: both ? 1 : 0.4,
+            child: IgnorePointer(
+              ignoring: !both,
+              child: Segmented<LayoutMode>(
+                key: const ValueKey('layout-switcher'),
+                options: const {
+                  LayoutMode.single: 'Single',
+                  LayoutMode.sideBySide: 'Side by side',
+                  LayoutMode.pip: 'PiP',
+                },
+                icons: const {
+                  LayoutMode.single: Icons.crop_square,
+                  LayoutMode.sideBySide: Icons.vertical_split_outlined,
+                  LayoutMode.pip: Icons.picture_in_picture_alt_outlined,
+                },
+                selected: s.layout,
+                onSelect: (m) => ref.read(settingsProvider.notifier).setLayout(m),
               ),
             ),
-            const Spacer(),
-            ExcludeFocus(
-              child: Material(
-                color: panel == Panel.sources ? C.borderStrong : C.raised,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: const BorderSide(color: C.borderStrong),
-                ),
-                child: InkWell(
-                  key: const ValueKey('sources-button'),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => ref.read(panelProvider.notifier).toggle(Panel.sources),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.tune, size: 16, color: C.text),
-                        const SizedBox(width: 8),
-                        const Text('Sources', style: T.label),
-                        const SizedBox(width: 10),
-                        _Dot(state: djiState),
-                        const SizedBox(width: 5),
-                        Text('DJI', style: T.caption),
-                        const SizedBox(width: 10),
-                        _Dot(state: sdrState),
-                        const SizedBox(width: 5),
-                        Text('Analog', style: T.caption),
-                      ],
-                    ),
+          ),
+          Expanded(child: dragArea(const SizedBox.expand())),
+          ExcludeFocus(
+            child: Material(
+              color: panel == Panel.sources ? C.borderStrong : C.raised,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+                side: const BorderSide(color: C.borderStrong),
+              ),
+              child: InkWell(
+                key: const ValueKey('sources-button'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => ref.read(panelProvider.notifier).toggle(Panel.sources),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.tune, size: 16, color: C.text),
+                      const SizedBox(width: 8),
+                      const Text('Sources', style: T.label),
+                      const SizedBox(width: 10),
+                      _Dot(state: djiState),
+                      const SizedBox(width: 5),
+                      Text('DJI', style: T.caption),
+                      const SizedBox(width: 10),
+                      _Dot(state: sdrState),
+                      const SizedBox(width: 5),
+                      Text('Analog', style: T.caption),
+                    ],
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            AppIconButton(
-              icon: Icons.monitor_heart_outlined,
-              tooltip: 'Diagnostics (D)',
-              style: s.showDiagnostics ? IconButtonStyle.active : IconButtonStyle.ghost,
-              onPressed: () => ref.read(settingsProvider.notifier).toggleDiagnostics(),
-            ),
-            AppIconButton(
-              icon: Icons.settings_outlined,
-              tooltip: 'Settings (⌘,)',
-              onPressed: () => ref.read(panelProvider.notifier).toggle(Panel.settings),
-            ),
-            AppIconButton(icon: Icons.fullscreen, tooltip: 'Fullscreen (F)', onPressed: () => video.toggleFullScreen()),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          AppIconButton(
+            icon: Icons.monitor_heart_outlined,
+            tooltip: 'Diagnostics (D)',
+            style: s.showDiagnostics ? IconButtonStyle.active : IconButtonStyle.ghost,
+            onPressed: () => ref.read(settingsProvider.notifier).toggleDiagnostics(),
+          ),
+          AppIconButton(
+            icon: Icons.settings_outlined,
+            tooltip: 'Settings (⌘,)',
+            onPressed: () => ref.read(panelProvider.notifier).toggle(Panel.settings),
+          ),
+          AppIconButton(icon: Icons.fullscreen, tooltip: 'Fullscreen (F)', onPressed: () => video.toggleFullScreen()),
+        ],
       ),
     );
   }

@@ -188,6 +188,7 @@ class SdrStatus {
     this.system,
     this.rendered = 0,
     this.renderedFps,
+    this.keepLastFrame,
     this.radio,
   });
   static const off = SdrStatus();
@@ -204,6 +205,9 @@ class SdrStatus {
 
   /// Frames the screen actually took per second (not decoder output).
   final double? renderedFps;
+
+  /// The keep-last-frame value the native session runs with.
+  final bool? keepLastFrame;
   final RadioStatus? radio;
 
   double? get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : null;
@@ -229,6 +233,7 @@ class SdrStatus {
     },
     rendered: (j['rendered'] as num?)?.toInt() ?? 0,
     renderedFps: (j['rendered_fps'] as num?)?.toDouble(),
+    keepLastFrame: j['keep_last_frame'] as bool?,
     radio: j['radio'] is Map ? RadioStatus.fromJson((j['radio'] as Map).cast<String, Object?>()) : null,
   );
 }

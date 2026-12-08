@@ -27,6 +27,8 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
   @override
   Widget build(BuildContext context) {
     final v = ref.watch(sdrProvider);
+    // Tuning needs a ready receiver (the sheet also closes when it stops).
+    final ready = v.running && v.status.phase == SdrPhase.ready;
     final s = ref.watch(settingsProvider);
     final w = v.status.radio?.watch;
     final system = _system ?? w?.system ?? s.lastChannel?.system ?? VideoSystem.analog;
@@ -74,8 +76,8 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
               children: [
                 SizedBox(
                   width: 240,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  // scrolls when there are more recent channels than fit
+                  child: ListView(
                     children: [
                       Text('Recent', style: T.label.copyWith(color: C.text2)),
                       const SizedBox(height: 10),
@@ -84,7 +86,7 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(R.card),
-                            onTap: () => tune(r),
+                            onTap: ready ? () => tune(r) : null,
                             child: RaisedCard(
                               selected: r == current,
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -139,7 +141,7 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                                         padding: const EdgeInsets.symmetric(horizontal: 5),
                                         child: _Cell(
                                           channel: c,
-                                          enabled: c.supports(system),
+                                          enabled: ready && c.supports(system),
                                           selected:
                                               current != null &&
                                               current.system == system &&

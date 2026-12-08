@@ -172,7 +172,14 @@ class _AppButtonState extends State<AppButton> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (widget.icon != null) ...[Icon(widget.icon, size: 16, color: fg), const SizedBox(width: 8)],
-        Text(widget.label, style: T.bodyEm.copyWith(color: fg)),
+        Flexible(
+          child: Text(
+            widget.label,
+            style: T.bodyEm.copyWith(color: fg),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ],
     );
     return ExcludeFocus(
@@ -296,7 +303,9 @@ class SourceBadge extends StatelessWidget {
       children: [
         Icon(sourceIcon(source), size: 16, color: C.text),
         const SizedBox(width: 6),
-        Text(label, style: T.label),
+        Flexible(
+          child: Text(label, style: T.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
       ],
     ),
   );
@@ -471,10 +480,19 @@ class PanelHeader extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(title, style: T.section),
+                  Flexible(
+                    child: Text(title, style: T.section, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
                   if (detail != null) ...[
                     const SizedBox(width: 10),
-                    Text(detail!, style: T.monoValue.copyWith(color: C.text2)),
+                    Flexible(
+                      child: Text(
+                        detail!,
+                        style: T.monoValue.copyWith(color: C.text2),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ],
               ),

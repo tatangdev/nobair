@@ -243,33 +243,47 @@ class _Row extends StatelessWidget {
   final Widget control;
   final bool cpu;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 18),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: C.border)),
-    ),
-    child: Row(
+  Widget build(BuildContext context) {
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        Row(
+          children: [
+            Text(title, style: T.bodyEm),
+            if (cpu) ...[const SizedBox(width: 10), const CpuBadge()],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(desc, style: T.body.copyWith(color: C.text2)),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: C.border)),
+      ),
+      // Side by side when there is room; otherwise the control goes under
+      // the description so neither is squeezed.
+      child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth >= 760
+            ? Row(
                 children: [
-                  Text(title, style: T.bodyEm),
-                  if (cpu) ...[const SizedBox(width: 10), const CpuBadge()],
+                  Expanded(child: text),
+                  const SizedBox(width: 24),
+                  control,
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  text,
+                  const SizedBox(height: 12),
+                  SingleChildScrollView(scrollDirection: Axis.horizontal, child: control),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(desc, style: T.body.copyWith(color: C.text2)),
-            ],
-          ),
-        ),
-        const SizedBox(width: 24),
-        control,
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _Note extends StatelessWidget {

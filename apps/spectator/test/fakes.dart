@@ -40,6 +40,9 @@ class FakeSdr implements SdrBackend {
   ChannelRef? startWatch;
   final List<String> calls = [];
   String? failWith;
+
+  /// Fail the next scan/watch/configure with this message.
+  String? failNext;
   SdrStatus next = const SdrStatus(phase: SdrPhase.opening);
 
   @override
@@ -57,7 +60,15 @@ class FakeSdr implements SdrBackend {
   }
 
   @override
-  void scan(ScanScope scope) => calls.add('scan:${scope.name}');
+  void scan(ScanScope scope) {
+    final f = failNext;
+    if (f != null) {
+      failNext = null;
+      throw NativeException(f);
+    }
+    calls.add('scan:${scope.name}');
+  }
+
   @override
   void stopScan() => calls.add('stopScan');
   @override

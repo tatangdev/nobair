@@ -46,9 +46,12 @@ class SdrController extends Notifier<SdrView> {
     try {
       _b.start(s.sdr, watch: s.lastChannel, keepLastFrame: s.keepLastFrame);
     } on NativeException catch (e) {
+      _poll?.cancel();
+      _poll = null;
       state = SdrView(error: e.message);
       return;
     }
+    _pendingConfig = false; // start() already applies the saved settings
     state = SdrView(running: true, status: _b.status());
     _poll?.cancel();
     _poll = Timer.periodic(statusPollInterval, (_) => refresh());
@@ -81,15 +84,28 @@ class SdrController extends Notifier<SdrView> {
 
   void watch(ChannelRef c) => _run(() => _b.watch(c));
 
+  /// Settings changed while the adapter was still opening; applied once it
+  /// is ready.
+  bool _pendingConfig = false;
+
   void configure(SdrSettings s) {
     ref.read(settingsProvider.notifier).setSdr(s);
-    if (state.running && state.status.phase == SdrPhase.ready) _run(() => _b.configure(s));
+    if (!state.running) return;
+    if (state.status.phase == SdrPhase.ready) {
+      _run(() => _b.configure(s));
+    } else {
+      _pendingConfig = true;
+    }
   }
 
   void refresh() {
     if (!state.running) return;
     final st = _b.status();
     state = state.copyWith(status: st);
+    if (_pendingConfig && st.phase == SdrPhase.ready) {
+      _pendingConfig = false;
+      _run(() => _b.configure(ref.read(settingsProvider).sdr));
+    }
     // Remember a channel once it shows video.
     final w = st.radio?.watch;
     if (w != null && w.locked && st.frames > 0 && (st.msSinceFrame ?? 1 << 30) < 1000) {

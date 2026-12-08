@@ -298,7 +298,7 @@ class _SdrCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: AppButton(
-                  label: 'Scan (C)',
+                  label: 'Scan',
                   icon: Icons.search,
                   kind: ButtonKind.primary,
                   expand: true,

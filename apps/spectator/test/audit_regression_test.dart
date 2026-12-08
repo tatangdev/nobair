@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Regression tests for the issues found in the independent app audit
+// (2026-12-08). Each test reproduces a reported failure and asserts the fix.
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fpv_spectator/src/receiver/models.dart';
+import 'package:fpv_spectator/src/sdr/sdr_models.dart';
+import 'package:fpv_spectator/src/state/sdr_session.dart';
+import 'package:fpv_spectator/src/state/session.dart';
+import 'package:fpv_spectator/src/state/settings.dart';
+import 'package:fpv_spectator/src/state/ui_state.dart';
+import 'package:fpv_spectator/src/ui/home_page.dart';
+import 'package:fpv_spectator/src/ui/theme.dart';
+
+import 'fakes.dart';
+
+final videoCalls = <String>[];
+
+Future<ProviderContainer> pump(
+  WidgetTester t,
+  FakeBackend dji, {
+  FakeSdr? sdr,
+  Map<String, Object> prefs = const {},
+}) async {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('fpv_spectator/video'),
+    (call) async {
+      videoCalls.add(call.method);
+      return call.method == 'isFullScreen' ? false : null;
+    },
+  );
+  final overrides = await testOverrides(dji, sdr: sdr, prefs: prefs);
+  await t.binding.setSurfaceSize(const Size(1440, 900));
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: overrides,
+      child: MaterialApp(theme: buildTheme(), home: const HomePage()),
+    ),
+  );
+  await t.pump();
+  return ProviderScope.containerOf(t.element(find.byType(HomePage)));
+}
+
+Future<void> settle(WidgetTester t, ProviderContainer c) async {
+  c.read(sessionProvider.notifier).refresh();
+  c.read(sdrProvider.notifier).refresh();
+  await t.pump();
+  await t.pump();
+  await t.pump(const Duration(seconds: 1));
+}
+
+Future<void> stopAll(WidgetTester t, ProviderContainer c) async {
+  c.read(sessionProvider.notifier).stop();
+  c.read(sdrProvider.notifier).stop();
+  await t.pump(const Duration(seconds: 4));
+}
+
+Map<String, Object?> pilot(String name, double mhz) => {
+  'kind': 'analog',
+  'mhz': mhz,
+  'name': name,
+  'std': 'NTSC',
+  'bars': 3,
+  'age_s': 0,
+};
+
+void main() {
+  setUp(videoCalls.clear);
+
+  testWidgets('toolbar buttons act on the first frame; a small drag does not drag the window', (t) async {
+    final c = await pump(t, FakeBackend());
+    await t.tap(find.byKey(const ValueKey('sources-button')));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(c.read(panelProvider), Panel.sources, reason: 'no double-tap delay');
+    c.read(panelProvider.notifier).close();
+    await t.pump(const Duration(seconds: 1));
+    final g = await t.startGesture(
+      t.getCenter(find.byKey(const ValueKey('sources-button'))),
+      kind: PointerDeviceKind.mouse,
+    );
+    await g.moveBy(const Offset(3, 0));
+    await g.up();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(c.read(panelProvider), Panel.sources);
+    expect(videoCalls, isNot(contains('startWindowDrag')));
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('existing channel rows keep their state when a pilot is inserted above', (t) async {
+    final sdr = FakeSdr()
+      ..next = SdrStatus.fromJson({
+        'phase': 'ready',
+        'radio': {
+          'mode': 'scan',
+          'pilots': [pilot('F4', 5800), pilot('F8', 5880)],
+        },
+      });
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(panelProvider.notifier).open(Panel.channels);
+    await t.pump();
+    await t.pump(const Duration(seconds: 2));
+    Opacity rowOpacity() =>
+        t.widget<Opacity>(find.ancestor(of: find.text('F8 · 5880 MHz'), matching: find.byType(Opacity)).first);
+    expect(rowOpacity().opacity, 1);
+    sdr.next = SdrStatus.fromJson({
+      'phase': 'ready',
+      'radio': {
+        'mode': 'scan',
+        'pilots': [pilot('R1', 5658), pilot('F4', 5800), pilot('F8', 5880)],
+      },
+    });
+    c.read(sdrProvider.notifier).refresh();
+    await t.pump();
+    expect(rowOpacity().opacity, 1, reason: 'no replayed entrance for an existing row');
+    await stopAll(t, c);
+  });
+
+  testWidgets('Esc closes the Sources drawer while the port field has focus', (t) async {
+    final c = await pump(t, FakeBackend());
+    c.read(panelProvider.notifier).open(Panel.sources);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(const ValueKey('port-field')));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(c.read(panelProvider), Panel.none);
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a failed DJI start does not enable the layout switcher', (t) async {
+    final dji = FakeBackend()..failWith = 'UDP port 3000 is already in use';
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, dji, sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    c.read(sessionProvider.notifier).start();
+    await settle(t, c);
+    final ip = t.widget<IgnorePointer>(
+      find.ancestor(of: find.byKey(const ValueKey('layout-switcher')), matching: find.byType(IgnorePointer)).first,
+    );
+    expect(ip.ignoring, isTrue);
+    await stopAll(t, c);
+  });
+
+  testWidgets('a wrongly typed saved preference falls back to defaults', (t) async {
+    final c = await pump(t, FakeBackend(), prefs: {'receiver.port': 'not-a-number'});
+    expect(t.takeException(), isNull);
+    expect(c.read(settingsProvider).receiver.port, 3000);
+  });
+
+  testWidgets('channels panel tolerates a ready receiver without radio status', (t) async {
+    final sdr = FakeSdr()..next = SdrStatus.fromJson({'phase': 'ready'});
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(panelProvider.notifier).open(Panel.channels);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(t.takeException(), isNull);
+    await stopAll(t, c);
+  });
+
+  testWidgets('stopping the analog receiver closes Tune manually', (t) async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    await c.read(settingsProvider.notifier).setMainSource(Source.sdr);
+    c.read(panelProvider.notifier).open(Panel.tune);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    c.read(sdrProvider.notifier).stop();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(c.read(panelProvider), Panel.none);
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('a command error while running is shown in the Channels panel', (t) async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(panelProvider.notifier).open(Panel.channels);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    sdr.failNext = 'adapter busy';
+    c.read(sdrProvider.notifier).scan(ScanScope.all);
+    await t.pump();
+    expect(find.byKey(const ValueKey('channels-error')), findsOneWidget);
+    expect(find.text('adapter busy'), findsWidgets);
+    await stopAll(t, c);
+  });
+
+  testWidgets('toolbar auto-hides when a source goes live after the idle timer', (t) async {
+    final dji = FakeBackend();
+    final c = await pump(t, dji);
+    c.read(sessionProvider.notifier).start();
+    await settle(t, c);
+    await t.pump(const Duration(seconds: 5)); // idle timer fired while only waiting
+    dji.next = const SessionStatus(state: SessionState.playing, width: 1920, height: 1080);
+    await settle(t, c);
+    await t.pump(const Duration(seconds: 4));
+    final op = t.widget<AnimatedOpacity>(
+      find.ancestor(of: find.text('Nobair'), matching: find.byType(AnimatedOpacity)).first,
+    );
+    expect(op.opacity, 0, reason: 'toolbar hidden after going live with no input');
+    await stopAll(t, c);
+  });
+}
