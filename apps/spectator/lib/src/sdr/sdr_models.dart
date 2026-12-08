@@ -73,6 +73,19 @@ class Pilot {
     bars: (j['bars'] as num?)?.toInt() ?? 0,
     ageS: (j['age_s'] as num?)?.toInt() ?? 0,
   );
+
+  // What the channel list shows. ageS is left out: it ticks every second
+  // and is not displayed, so it must not rebuild the list.
+  @override
+  bool operator ==(Object other) =>
+      other is Pilot &&
+      other.system == system &&
+      other.mhz == mhz &&
+      other.name == name &&
+      other.std == std &&
+      other.bars == bars;
+  @override
+  int get hashCode => Object.hash(system, mhz, name, std, bars);
 }
 
 class WatchInfo {

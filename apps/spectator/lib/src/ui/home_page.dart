@@ -167,37 +167,37 @@ class _HomePageState extends ConsumerState<HomePage> {
     });
   }
 
-  bool _anyLive() {
-    final s = ref.read(settingsProvider);
-    return djiTile(ref.read(sessionProvider), keepLastFrame: s.keepLastFrame, port: s.receiver.port).state ==
-            TileState.live ||
-        sdrTile(ref.read(sdrProvider), keepLastFrame: s.keepLastFrame, showReadout: false).state == TileState.live;
-  }
+  bool _anyLive() =>
+      ref.read(tileProvider(Source.dji)).state == TileState.live ||
+      ref.read(tileProvider(Source.sdr)).state == TileState.live;
 
   @override
   Widget build(BuildContext context) {
     // A source going live after the last mouse move still arms auto-hide.
-    ref.listen(sessionProvider, (_, _) => _armIfLive());
-    ref.listen(sdrProvider, (prev, next) {
-      _armIfLive();
-      // Channels / Tune act on the analog receiver: close them when it stops.
-      if ((prev?.running ?? false) && !next.running) {
+    // Only coarse state is watched here (running, tile state): the status
+    // polls change counters every time, and the tiles watch their own view.
+    ref.listen(tileProvider(Source.dji).select((v) => v.state), (_, _) => _armIfLive());
+    ref.listen(tileProvider(Source.sdr).select((v) => v.state), (_, _) => _armIfLive());
+    // Channels / Tune act on the analog receiver: close them when it stops.
+    ref.listen(sdrProvider.select((v) => v.running), (prev, next) {
+      if ((prev ?? false) && !next) {
         final p = ref.read(panelProvider);
         if (p == Panel.channels || p == Panel.tune) ref.read(panelProvider.notifier).close();
       }
     });
     final s = ref.watch(settingsProvider);
-    final dji = ref.watch(sessionProvider);
-    final sdr = ref.watch(sdrProvider);
+    final djiRunning = ref.watch(sessionProvider.select((v) => v.running));
+    final sdrRunning = ref.watch(sdrProvider.select((v) => v.running));
+    final djiState = ref.watch(tileProvider(Source.dji).select((v) => v.state));
+    final sdrState = ref.watch(tileProvider(Source.sdr).select((v) => v.state));
     final panel = ref.watch(panelProvider);
-    final spec = computeLayout(djiRunning: dji.running, sdrRunning: sdr.running, mode: s.layout, main: s.mainSource);
-    final djiView = djiTile(dji, keepLastFrame: s.keepLastFrame, port: s.receiver.port);
-    final sdrView = sdrTile(sdr, keepLastFrame: s.keepLastFrame, showReadout: s.showReadout);
-    TileView viewOf(Source x) => x == Source.dji ? djiView : sdrView;
-    final visible = _controlsVisible || panel != Panel.none || !(spec.kind != LayoutKind.empty && _anyLive());
+    final spec = computeLayout(djiRunning: djiRunning, sdrRunning: sdrRunning, mode: s.layout, main: s.mainSource);
+    TileState stateOf(Source x) => x == Source.dji ? djiState : sdrState;
+    final anyLive = djiState == TileState.live || sdrState == TileState.live;
+    final visible = _controlsVisible || panel != Panel.none || !(spec.kind != LayoutKind.empty && anyLive);
 
-    Widget tile(Source x, {bool compact = false, bool swappable = false, bool makeMain = false}) => VideoTile(
-      view: viewOf(x),
+    Widget tile(Source x, {bool compact = false, bool swappable = false, bool makeMain = false}) => _TileHost(
+      source: x,
       compact: compact,
       // From an error state this is a restart: stop first, then start.
       onStart: () {
@@ -220,7 +220,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             }
           : null,
       onDiagnostics: () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x),
-      diagnostics: s.diagnostics.contains(x) && viewOf(x).state.running ? DiagnosticsPanel(source: x) : null,
+      diagnostics: s.diagnostics.contains(x) && stateOf(x).running ? DiagnosticsPanel(source: x) : null,
     );
 
     // Both tiles live in one Stack and move between layouts (620 ms
@@ -283,7 +283,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                         onDoubleTap: spec.kind == LayoutKind.pip && x == spec.secondary
                             ? () => ref.read(settingsProvider.notifier).swap()
                             : null,
-                        child: shown(x) || viewOf(x).state.running
+                        child: shown(x) || stateOf(x).running
                             ? tile(
                                 x,
                                 compact: spec.kind == LayoutKind.pip && x == spec.secondary,
@@ -296,14 +296,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ),
                 ),
               ),
-            if (spec.kind == LayoutKind.single && spec.secondary != null && viewOf(spec.secondary!).state.running)
+            if (spec.kind == LayoutKind.single && spec.secondary != null && stateOf(spec.secondary!).running)
               Positioned(
                 right: 32,
                 bottom: 32,
                 child: Rise(
                   key: ValueKey('mini-rise-${spec.secondary!.name}'),
                   child: _MiniChip(
-                    view: viewOf(spec.secondary!),
+                    source: spec.secondary!,
                     onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary!),
                   ),
                 ),
@@ -372,11 +372,12 @@ class _HomePageState extends ConsumerState<HomePage> {
 
 /// Single layout: the other running source as a small live preview.
 class _MiniChip extends ConsumerWidget {
-  const _MiniChip({required this.view, required this.onTap});
-  final TileView view;
+  const _MiniChip({required this.source, required this.onTap});
+  final Source source;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(tileProvider(source));
     final id = ref.watch(videoTextureIdProvider(view.source)).value;
     return GestureDetector(
       onTap: onTap,
@@ -426,4 +427,36 @@ class _MiniChip extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// One tile slot: watches only its own source's view, so a poll that
+/// changes the other source (or nothing visible) does not rebuild it.
+class _TileHost extends ConsumerWidget {
+  const _TileHost({
+    required this.source,
+    required this.compact,
+    required this.onStart,
+    required this.onSwap,
+    required this.onMakeMain,
+    required this.onDiagnostics,
+    required this.diagnostics,
+  });
+  final Source source;
+  final bool compact;
+  final VoidCallback onStart;
+  final VoidCallback? onSwap;
+  final VoidCallback? onMakeMain;
+  final VoidCallback onDiagnostics;
+  final Widget? diagnostics;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => VideoTile(
+    view: ref.watch(tileProvider(source)),
+    compact: compact,
+    onStart: onStart,
+    onSwap: onSwap,
+    onMakeMain: onMakeMain,
+    onDiagnostics: onDiagnostics,
+    diagnostics: diagnostics,
+  );
 }

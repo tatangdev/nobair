@@ -7,7 +7,7 @@ import FlutterMacOS
 /// one per source (0 = DJI, 1 = analog/HDZero).
 ///
 /// Hot path, per picture:
-///   decode thread: Presenter.publish -> frameAvailable() -> textureFrameAvailable
+///   decode thread: Presenter.publish -> frame callback -> (main) textureFrameAvailable
 ///   raster thread: copyPixelBuffer -> fpv_texture_take_latest (+1 CVPixelBuffer)
 /// Flutter wraps the IOSurface-backed buffer (NV12 for DJI, BGRA for analog)
 /// with CVMetalTextureCache (no CPU copy) and releases it after use.
@@ -31,6 +31,31 @@ private final class TextureSlot {
     self.texture = texture
     self.id = id
     self.registry = registry
+  }
+
+  // At most one textureFrameAvailable waits on the main queue per texture.
+  // copyPixelBuffer always takes the newest picture, so extra notifications
+  // queued while the main thread is busy (window drag, Dart builds) would
+  // only add redundant work.
+  private let lock = NSLock()
+  private var pending = false
+
+  /// Decode thread: true when the caller should schedule a notification.
+  func markPending() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if pending { return false }
+    pending = true
+    return true
+  }
+
+  /// Main thread: clear first, so a picture published while notifying
+  /// schedules its own notification and is never missed.
+  func notify() {
+    lock.lock()
+    pending = false
+    lock.unlock()
+    registry.textureFrameAvailable(id)
   }
 }
 
@@ -93,8 +118,9 @@ final class VideoTexturePlugin: NSObject, FlutterPlugin {
       guard let user else { return }
       let s = Unmanaged<TextureSlot>.fromOpaque(user).takeUnretainedValue()
       // Called on a decode thread. The engine expects textureFrameAvailable
-      // on the platform (main) thread (shell.cc DCHECK), so hop there.
-      DispatchQueue.main.async { s.registry.textureFrameAvailable(s.id) }
+      // on the platform (main) thread (shell.cc DCHECK), so hop there,
+      // coalescing hops that are already queued.
+      if s.markPending() { DispatchQueue.main.async { s.notify() } }
     }, user)
     return id
   }

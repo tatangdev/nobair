@@ -20,13 +20,12 @@ class AppToolbar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
-    final dji = ref.watch(sessionProvider);
-    final sdr = ref.watch(sdrProvider);
-    final djiState = djiTile(dji, keepLastFrame: s.keepLastFrame, port: s.receiver.port).state;
-    final sdrState = sdrTile(sdr, keepLastFrame: s.keepLastFrame, showReadout: false).state;
+    // Coarse state only: the toolbar must not rebuild on every status poll.
+    final djiState = ref.watch(tileProvider(Source.dji).select((v) => v.state));
+    final sdrState = ref.watch(tileProvider(Source.sdr).select((v) => v.state));
     // A failed start leaves the tile in an error state but the source is not
     // running: only real sessions count.
-    final both = dji.running && sdr.running;
+    final both = ref.watch(sessionProvider.select((v) => v.running)) && ref.watch(sdrProvider.select((v) => v.running));
     final video = ref.read(videoChannelProvider);
     final panel = ref.watch(panelProvider);
 

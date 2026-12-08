@@ -14,8 +14,10 @@ class FirstRun extends ConsumerWidget {
   const FirstRun({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final dji = ref.watch(sessionProvider);
-    final sdr = ref.watch(sdrProvider);
+    // Only the start errors: this screen stays mounted (faded out) while
+    // sources run, so it must not rebuild on status polls.
+    final djiError = ref.watch(sessionProvider.select((v) => v.error));
+    final sdrError = ref.watch(sdrProvider.select((v) => v.error));
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -40,7 +42,7 @@ class FirstRun extends ConsumerWidget {
                       'Goggles 2 → USB → Raspberry Pi running Cosmostreamer → Ethernet. Raw UDP H.264, default port 3000.',
                   button: 'Start DJI',
                   primary: true,
-                  error: dji.error,
+                  error: djiError,
                   onStart: () => ref.read(sessionProvider.notifier).start(),
                 ),
               ),
@@ -55,7 +57,7 @@ class FirstRun extends ConsumerWidget {
                       'USB Wi-Fi adapter used as a receiver (TP-Link Archer T4U v3, T3U, T3U Plus). Scans for every pilot in the air.',
                   button: 'Start analog',
                   primary: false,
-                  error: sdr.error,
+                  error: sdrError,
                   onStart: () => ref.read(sdrProvider.notifier).start(),
                 ),
               ),

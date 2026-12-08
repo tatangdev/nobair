@@ -4,6 +4,9 @@
 /// unit-tested without native code.
 library;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../receiver/models.dart';
 import '../sdr/channels.dart';
 import '../sdr/sdr_models.dart';
@@ -63,7 +66,60 @@ class TileView {
   /// Last frame kept after signal loss: dimmed, never presented as live.
   final bool dimVideo;
   final bool startable;
+
+  // Value equality: status polls that change nothing visible must not
+  // rebuild the tiles (see tileProvider).
+  @override
+  bool operator ==(Object other) =>
+      other is TileView &&
+      other.source == source &&
+      other.state == state &&
+      other.badge == badge &&
+      other.pillDetail == pillDetail &&
+      other.title == title &&
+      other.message == message &&
+      listEquals(other.readout, readout) &&
+      other.info == info &&
+      other.aspect == aspect &&
+      other.showVideo == showVideo &&
+      other.dimVideo == dimVideo &&
+      other.startable == startable;
+
+  @override
+  int get hashCode => Object.hash(
+    source,
+    state,
+    badge,
+    pillDetail,
+    title,
+    message,
+    Object.hashAll(readout),
+    info,
+    aspect,
+    showVideo,
+    dimVideo,
+    startable,
+  );
 }
+
+/// What each tile shows. Recomputed on every status poll, but dependents
+/// are only notified when the view actually changes (value equality), so a
+/// steady picture costs no widget rebuilds.
+final tileProvider = Provider.family<TileView, Source>((ref, source) {
+  final keep = ref.watch(settingsProvider.select((s) => s.keepLastFrame));
+  return switch (source) {
+    Source.dji => djiTile(
+      ref.watch(sessionProvider),
+      keepLastFrame: keep,
+      port: ref.watch(settingsProvider.select((s) => s.receiver.port)),
+    ),
+    Source.sdr => sdrTile(
+      ref.watch(sdrProvider),
+      keepLastFrame: keep,
+      showReadout: ref.watch(settingsProvider.select((s) => s.showReadout)),
+    ),
+  };
+});
 
 String _ago(int? ms) => ms == null
     ? ''

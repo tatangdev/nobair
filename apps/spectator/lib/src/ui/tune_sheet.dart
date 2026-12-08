@@ -26,13 +26,17 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final v = ref.watch(sdrProvider);
+    // Only what the sheet shows, so status polls don't rebuild the grid.
     // Tuning needs a ready receiver (the sheet also closes when it stops).
-    final ready = v.running && v.status.phase == SdrPhase.ready;
+    final ready = ref.watch(sdrProvider.select((v) => v.running && v.status.phase == SdrPhase.ready));
+    final current = ref.watch(
+      sdrProvider.select((v) {
+        final w = v.status.radio?.watch;
+        return w == null ? null : ChannelRef(w.mhz, w.system);
+      }),
+    );
     final s = ref.watch(settingsProvider);
-    final w = v.status.radio?.watch;
-    final system = _system ?? w?.system ?? s.lastChannel?.system ?? VideoSystem.analog;
-    final current = w == null ? null : ChannelRef(w.mhz, w.system);
+    final system = _system ?? current?.system ?? s.lastChannel?.system ?? VideoSystem.analog;
 
     void tune(ChannelRef c) {
       ref.read(sdrProvider.notifier).watch(c);

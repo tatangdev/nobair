@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,13 +20,15 @@ class ChannelsPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final v = ref.watch(sdrProvider);
+    // Only what the panel shows: polls that change counters elsewhere in the
+    // status don't rebuild the list.
+    final v = ref.watch(sdrProvider.select(_ChannelsView.of));
     final s = ref.watch(settingsProvider);
     final ctl = ref.read(sdrProvider.notifier);
-    final r = v.status.radio;
-    final ready = v.running && v.status.phase == SdrPhase.ready;
+    final r = v.radio;
+    final ready = v.running && v.phase == SdrPhase.ready;
     final pilots = r?.pilots ?? const <Pilot>[];
-    final watching = r?.watch;
+    final watching = r?.watching;
     final last = s.lastChannel;
 
     void pick(ChannelRef c) {
@@ -81,9 +84,9 @@ class ChannelsPanel extends ConsumerWidget {
                   Text(
                     !v.running
                         ? 'The analog / HDZero receiver is not running.'
-                        : v.status.phase == SdrPhase.opening
+                        : v.phase == SdrPhase.opening
                         ? 'Opening the USB adapter…'
-                        : v.status.error ?? 'Receiver not ready.',
+                        : v.statusError ?? 'Receiver not ready.',
                     style: T.body.copyWith(color: C.text2),
                   ),
                   if (!v.running) ...[
@@ -178,7 +181,7 @@ class ChannelsPanel extends ConsumerWidget {
                       label: channelLabel(last.mhz),
                       system: systemLabel(last.system),
                       bars: pilots.where((p) => p.ref == last).map((p) => p.bars).firstOrNull ?? 0,
-                      status: watching != null && ChannelRef(watching.mhz, watching.system) == last ? 'Watching' : '',
+                      status: watching == last ? 'Watching' : '',
                       lastUsed: true,
                       onTap: ready ? () => pick(last) : null,
                     ),
@@ -191,7 +194,7 @@ class ChannelsPanel extends ConsumerWidget {
                       label: p.label,
                       system: p.systemLabel,
                       bars: p.bars,
-                      status: watching != null && ChannelRef(watching.mhz, watching.system) == p.ref
+                      status: watching == p.ref
                           ? 'Watching'
                           : p.bars <= 1
                           ? 'Weak'
@@ -224,6 +227,91 @@ class ChannelsPanel extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The radio fields the channel list shows.
+@immutable
+class _RadioView {
+  const _RadioView({
+    required this.scanning,
+    required this.scanStep,
+    required this.scanSteps,
+    required this.freqHz,
+    required this.watching,
+    required this.pilots,
+  });
+  final bool scanning;
+  final int? scanStep;
+  final int? scanSteps;
+  final double freqHz;
+  final ChannelRef? watching;
+  final List<Pilot> pilots;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RadioView &&
+      other.scanning == scanning &&
+      other.scanStep == scanStep &&
+      other.scanSteps == scanSteps &&
+      other.freqHz == freqHz &&
+      other.watching == watching &&
+      listEquals(other.pilots, pilots);
+  @override
+  int get hashCode => Object.hash(scanning, scanStep, scanSteps, freqHz, watching, Object.hashAll(pilots));
+}
+
+/// The receiver fields the Channels panel shows.
+@immutable
+class _ChannelsView {
+  const _ChannelsView({
+    required this.running,
+    required this.error,
+    required this.phase,
+    required this.statusError,
+    required this.scanScope,
+    required this.radio,
+  });
+  final bool running;
+  final String? error;
+  final SdrPhase phase;
+  final String? statusError;
+  final ScanScope scanScope;
+  final _RadioView? radio;
+
+  static _ChannelsView of(SdrView v) {
+    final r = v.status.radio;
+    final w = r?.watch;
+    return _ChannelsView(
+      running: v.running,
+      error: v.error,
+      phase: v.status.phase,
+      statusError: v.status.error,
+      scanScope: v.scanScope,
+      radio: r == null
+          ? null
+          : _RadioView(
+              // only scanning shows the frequency; while watching it is fixed
+              scanning: r.scanning,
+              scanStep: r.scanStep,
+              scanSteps: r.scanSteps,
+              freqHz: r.scanning ? r.freqHz : 0,
+              watching: w == null ? null : ChannelRef(w.mhz, w.system),
+              pilots: r.pilots,
+            ),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ChannelsView &&
+      other.running == running &&
+      other.error == error &&
+      other.phase == phase &&
+      other.statusError == statusError &&
+      other.scanScope == scanScope &&
+      other.radio == radio;
+  @override
+  int get hashCode => Object.hash(running, error, phase, statusError, scanScope, radio);
 }
 
 class _ChannelRow extends StatelessWidget {
