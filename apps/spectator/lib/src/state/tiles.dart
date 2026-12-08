@@ -299,7 +299,8 @@ LayoutSpec computeLayout({
   if (!djiRunning && !sdrRunning) return const LayoutSpec(LayoutKind.empty);
   if (djiRunning != sdrRunning) return LayoutSpec(LayoutKind.single, main: djiRunning ? Source.dji : Source.sdr);
   return switch (mode) {
-    LayoutMode.sideBySide => LayoutSpec(LayoutKind.sideBySide, main: Source.dji, secondary: Source.sdr),
+    // main on the left; swap (X) exchanges sides
+    LayoutMode.sideBySide => LayoutSpec(LayoutKind.sideBySide, main: main, secondary: main.other),
     LayoutMode.pip => LayoutSpec(LayoutKind.pip, main: main, secondary: main.other),
     LayoutMode.single => LayoutSpec(LayoutKind.single, main: main, secondary: main.other),
   };

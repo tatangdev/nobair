@@ -91,13 +91,14 @@ class DiagnosticsPanel extends ConsumerWidget {
       ('Signal', w == null ? '—' : '${w.bars}/4'),
       if ((r?.antSnrDb ?? const []).isNotEmpty)
         ('Antenna SNR', r!.antSnrDb.map((e) => '${e.toStringAsFixed(0)} dB').join(' / ')),
-      ('Decoded', w == null ? '—' : '${w.fps.toStringAsFixed(2)} fps'),
-      ('Shown', '${fmtNum(v.fps)} fps'),
+      ('Decoded (radio)', w == null ? '—' : '${w.fps.toStringAsFixed(2)} fps'),
+      ('Delivered', '${fmtNum(v.fps)} fps'),
+      ('Shown', '${fmtNum(v.renderedFps)} fps'),
       ('Radio latency', w?.latencyMs == null ? '—' : '${w!.latencyMs!.toStringAsFixed(1)} ms'),
       ('Dropped', '${w?.dropped ?? r?.dropped ?? 0}'),
       ('USB', w?.usb ?? (r?.usbUnstable == true ? 'unstable' : 'ok')),
       ('Since last frame', fmtMs(v.msSinceFrame)),
-      ('End-to-end', 'not measured in-app'),
+      ('End-to-end', 'not measured'),
     ];
   }
 }

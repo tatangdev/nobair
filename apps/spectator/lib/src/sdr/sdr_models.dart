@@ -187,6 +187,7 @@ class SdrStatus {
     this.height,
     this.system,
     this.rendered = 0,
+    this.renderedFps,
     this.radio,
   });
   static const off = SdrStatus();
@@ -200,6 +201,9 @@ class SdrStatus {
   final int? height;
   final VideoSystem? system;
   final int rendered;
+
+  /// Frames the screen actually took per second (not decoder output).
+  final double? renderedFps;
   final RadioStatus? radio;
 
   double? get aspectRatio => (width != null && height != null && height! > 0) ? width! / height! : null;
@@ -224,6 +228,7 @@ class SdrStatus {
       _ => null,
     },
     rendered: (j['rendered'] as num?)?.toInt() ?? 0,
+    renderedFps: (j['rendered_fps'] as num?)?.toDouble(),
     radio: j['radio'] is Map ? RadioStatus.fromJson((j['radio'] as Map).cast<String, Object?>()) : null,
   );
 }

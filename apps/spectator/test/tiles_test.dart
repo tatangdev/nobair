@@ -124,9 +124,9 @@ void main() {
       expect(l.kind, LayoutKind.single);
       expect(l.main, Source.sdr);
     });
-    test('two sources follow the mode; side by side is DJI left', () {
+    test('two sources follow the mode; side by side puts the main source left', () {
       final s = computeLayout(djiRunning: true, sdrRunning: true, mode: LayoutMode.sideBySide, main: Source.sdr);
-      expect((s.kind, s.main, s.secondary), (LayoutKind.sideBySide, Source.dji, Source.sdr));
+      expect((s.kind, s.main, s.secondary), (LayoutKind.sideBySide, Source.sdr, Source.dji));
       final p = computeLayout(djiRunning: true, sdrRunning: true, mode: LayoutMode.pip, main: Source.sdr);
       expect((p.kind, p.main, p.secondary), (LayoutKind.pip, Source.sdr, Source.dji));
     });

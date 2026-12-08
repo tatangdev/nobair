@@ -29,6 +29,7 @@ void main() {
       'width': 960,
       'height': 720,
       'kind': 'hdz',
+      'rendered_fps': 59.5,
       'radio': {
         'mode': 'scan',
         'scan_step': 16,
@@ -42,6 +43,7 @@ void main() {
     });
     expect(s.phase, SdrPhase.ready);
     expect(s.system, VideoSystem.hdzero);
+    expect(s.renderedFps, 59.5);
     expect(s.aspectRatio, closeTo(4 / 3, 1e-9));
     expect(s.radio!.scanning, isTrue);
     expect(s.radio!.pilots, hasLength(2));

@@ -125,7 +125,10 @@ pub struct SdrSession {
     raw: Arc<Mutex<Option<RawHandle>>>,
     phase: Arc<Mutex<Phase>>,
     opener: Option<JoinHandle<()>>,
-    rates: Mutex<RateWindow>,
+    /// Delivered-frame rate and shown-frame rate (frames the texture took).
+    rates: Mutex<(RateWindow, RateWindow)>,
+    /// Presenter `taken` count when this session started.
+    taken_at_start: u64,
     keep_last: bool,
 }
 
@@ -162,6 +165,7 @@ impl SdrSession {
         action: StartAction,
     ) -> Result<SdrSession, String> {
         presenter.clear();
+        let taken_at_start = presenter.counters().taken;
         let inner = Arc::new(Inner {
             presenter,
             started: Instant::now(),
@@ -197,7 +201,11 @@ impl SdrSession {
             raw,
             phase,
             opener: Some(opener),
-            rates: Mutex::new(RateWindow::new(Duration::from_secs(1))),
+            rates: Mutex::new((
+                RateWindow::new(Duration::from_secs(1)),
+                RateWindow::new(Duration::from_secs(1)),
+            )),
+            taken_at_start,
             keep_last: opts.keep_last_frame,
         })
     }
@@ -285,8 +293,12 @@ impl SdrSession {
                 .as_millis() as u64
         });
         let frames = self.inner.frames.load(ld);
-        let fps = self.rates.lock().unwrap().sample(elapsed, frames);
         let pc = self.inner.presenter.counters();
+        let shown = pc.taken.saturating_sub(self.taken_at_start);
+        let (fps, shown_fps) = {
+            let mut r = self.rates.lock().unwrap();
+            (r.0.sample(elapsed, frames), r.1.sample(elapsed, shown))
+        };
         let (phase_s, err) = match &phase {
             Phase::Opening => ("opening", None),
             Phase::Ready => ("ready", None),
@@ -301,13 +313,14 @@ impl SdrSession {
         let w = self.inner.width.load(ld);
         let h = self.inner.height.load(ld);
         format!(
-            "{{\"phase\":\"{phase_s}\",\"error\":{},\"frames\":{frames},\"fps\":{},\"ms_since_frame\":{},\"width\":{},\"height\":{},\"kind\":{kind},\"rendered\":{},\"keep_last_frame\":{},\"radio\":{radio}}}",
+            "{{\"phase\":\"{phase_s}\",\"error\":{},\"frames\":{frames},\"fps\":{},\"ms_since_frame\":{},\"width\":{},\"height\":{},\"kind\":{kind},\"rendered\":{},\"rendered_fps\":{},\"keep_last_frame\":{},\"radio\":{radio}}}",
             err.map_or("null".into(), |e| json_str(&e)),
             fps.map_or("null".into(), |v| format!("{v:.2}")),
             since_frame.map_or("null".into(), |v| v.to_string()),
             if w > 0 { w.to_string() } else { "null".into() },
             if h > 0 { h.to_string() } else { "null".into() },
-            pc.taken,
+            shown,
+            shown_fps.map_or("null".into(), |v| format!("{v:.2}")),
             self.keep_last,
         )
     }

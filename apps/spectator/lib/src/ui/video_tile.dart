@@ -57,7 +57,8 @@ class _VideoTileState extends ConsumerState<VideoTile> {
     return LayoutBuilder(
       builder: (context, box) {
         // Small tiles (narrow window, PiP inset) get the short message form.
-        final small = widget.compact || box.maxWidth < 560 || box.maxHeight < 320;
+        final room = box.maxWidth - (!widget.compact && widget.diagnostics != null ? 328 : 0);
+      final small = widget.compact || room < 560 || box.maxHeight < 320;
         return _tile(context, v, textureId, border, aspect, weak, small);
       },
     );
@@ -100,25 +101,29 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 child: const CustomPaint(painter: _HazardStripes(), size: Size.infinite),
               ),
             ),
-            Center(
-              child: AnimatedSwitcher(
-                duration: md(context, Dur.enter),
-                reverseDuration: md(context, Dur.exit),
-                switchInCurve: Ease.out,
-                switchOutCurve: Ease.inn,
-                transitionBuilder: (child, a) => FadeTransition(
-                  opacity: a,
-                  child: SlideTransition(
-                    position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(a),
-                    child: child,
+            Positioned.fill(
+              // keep the message clear of an open diagnostics panel
+              right: !widget.compact && widget.diagnostics != null ? 328 : 0,
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: md(context, Dur.enter),
+                  reverseDuration: md(context, Dur.exit),
+                  switchInCurve: Ease.out,
+                  switchOutCurve: Ease.inn,
+                  transitionBuilder: (child, a) => FadeTransition(
+                    opacity: a,
+                    child: SlideTransition(
+                      position: Tween(begin: const Offset(0, .04), end: Offset.zero).animate(a),
+                      child: child,
+                    ),
                   ),
+                  child: v.title != null && !(v.state == TileState.live || weak)
+                      ? KeyedSubtree(
+                          key: ValueKey('msg-${v.state.name}-${v.title}'),
+                          child: _Message(view: v, compact: widget.compact, small: small, onStart: widget.onStart),
+                        )
+                      : const SizedBox.shrink(key: ValueKey('msg-none')),
                 ),
-                child: v.title != null && !(v.state == TileState.live || weak)
-                    ? KeyedSubtree(
-                        key: ValueKey('msg-${v.state.name}-${v.title}'),
-                        child: _Message(view: v, compact: widget.compact, small: small, onStart: widget.onStart),
-                      )
-                    : const SizedBox.shrink(key: ValueKey('msg-none')),
               ),
             ),
             Positioned(
@@ -164,7 +169,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                         const SizedBox(width: 6),
                         AppIconButton(
                           icon: Icons.open_in_full,
-                          tooltip: 'Make main',
+                          tooltip: 'Show large (Single)',
                           style: IconButtonStyle.overlay,
                           onPressed: widget.onMakeMain,
                         ),

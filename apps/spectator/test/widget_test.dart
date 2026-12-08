@@ -197,4 +197,49 @@ void main() {
     expect(sdr.calls, contains('configure:best'));
     await stopAll(t, c);
   });
+
+  testWidgets('each tile diagnostics button opens only its own panel', (t) async {
+    final dji = FakeBackend();
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, dji, sdr: sdr);
+    c.read(sessionProvider.notifier).start();
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(settingsProvider.notifier).toggleDiagnosticsFor(Source.sdr);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('diagnostics-sdr')), findsOneWidget);
+    expect(find.byKey(const ValueKey('diagnostics-dji')), findsNothing);
+    // toolbar / D: all on, then all off
+    await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('diagnostics-sdr')), findsNothing, reason: 'D closes all when any is open');
+    await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('diagnostics-dji')), findsOneWidget);
+    expect(find.byKey(const ValueKey('diagnostics-sdr')), findsOneWidget);
+    await stopAll(t, c);
+  });
+
+  testWidgets('swap exchanges sides in side by side; show large switches to Single', (t) async {
+    final dji = FakeBackend()..next = const SessionStatus(state: SessionState.playing, width: 1920, height: 1080);
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, dji, sdr: sdr);
+    c.read(sessionProvider.notifier).start();
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    double leftOf(String k) => t.getTopLeft(find.byKey(ValueKey(k))).dx;
+    expect(leftOf('tile-dji'), lessThan(leftOf('tile-sdr')));
+    await t.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(leftOf('tile-sdr'), lessThan(leftOf('tile-dji')), reason: 'X swaps sides');
+    // the expand button on the DJI tile: DJI large, Single layout
+    final n = c.read(settingsProvider.notifier);
+    await n.setMainSource(Source.dji);
+    await n.setLayout(LayoutMode.single);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('mini-sdr')), findsOneWidget);
+    await stopAll(t, c);
+  });
 }

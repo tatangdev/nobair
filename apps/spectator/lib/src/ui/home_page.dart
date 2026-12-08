@@ -173,9 +173,15 @@ class _HomePageState extends ConsumerState<HomePage> {
       onStart: () =>
           x == Source.dji ? ref.read(sessionProvider.notifier).start() : ref.read(sdrProvider.notifier).start(),
       onSwap: swappable ? () => ref.read(settingsProvider.notifier).swap() : null,
-      onMakeMain: makeMain ? () => ref.read(settingsProvider.notifier).setMainSource(x) : null,
-      onDiagnostics: () => ref.read(settingsProvider.notifier).toggleDiagnostics(),
-      diagnostics: s.showDiagnostics && viewOf(x).state.running ? DiagnosticsPanel(source: x) : null,
+      onMakeMain: makeMain
+          ? () {
+              final n = ref.read(settingsProvider.notifier);
+              n.setMainSource(x);
+              n.setLayout(LayoutMode.single);
+            }
+          : null,
+      onDiagnostics: () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x),
+      diagnostics: s.diagnostics.contains(x) && viewOf(x).state.running ? DiagnosticsPanel(source: x) : null,
     );
 
     // Both tiles live in one Stack and move between layouts (620 ms
@@ -194,7 +200,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         final chip = Rect.fromLTWH(c.maxWidth - 32 - 224, c.maxHeight - 32 - 160, 224, 126);
 
         Rect rectOf(Source x) => switch (spec.kind) {
-          LayoutKind.sideBySide => x == Source.dji ? left : right,
+          LayoutKind.sideBySide => x == spec.main ? left : right,
           LayoutKind.pip => x == spec.main ? full : inset,
           LayoutKind.single => x == spec.main ? full : chip,
           LayoutKind.empty => full,
@@ -256,7 +262,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 right: 32,
                 bottom: 32,
                 child: Rise(
-                  key: ValueKey('mini-${spec.secondary!.name}'),
+                  key: ValueKey('mini-rise-${spec.secondary!.name}'),
                   child: _MiniChip(
                     view: viewOf(spec.secondary!),
                     onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary!),

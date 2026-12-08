@@ -29,7 +29,7 @@ class AppSettings {
     this.layout = LayoutMode.sideBySide,
     this.mainSource = Source.dji,
     this.keepLastFrame = true,
-    this.showDiagnostics = false,
+    this.diagnostics = const {},
     this.showReadout = true,
     this.recent = const [],
   });
@@ -38,7 +38,10 @@ class AppSettings {
   final LayoutMode layout;
   final Source mainSource;
   final bool keepLastFrame;
-  final bool showDiagnostics;
+
+  /// Sources whose diagnostics panel is open (each tile has its own).
+  final Set<Source> diagnostics;
+  bool get showDiagnostics => diagnostics.isNotEmpty;
   final bool showReadout;
 
   /// Most recent first; the first one is "last used".
@@ -51,7 +54,7 @@ class AppSettings {
     LayoutMode? layout,
     Source? mainSource,
     bool? keepLastFrame,
-    bool? showDiagnostics,
+    Set<Source>? diagnostics,
     bool? showReadout,
     List<ChannelRef>? recent,
   }) => AppSettings(
@@ -60,7 +63,7 @@ class AppSettings {
     layout: layout ?? this.layout,
     mainSource: mainSource ?? this.mainSource,
     keepLastFrame: keepLastFrame ?? this.keepLastFrame,
-    showDiagnostics: showDiagnostics ?? this.showDiagnostics,
+    diagnostics: diagnostics ?? this.diagnostics,
     showReadout: showReadout ?? this.showReadout,
     recent: recent ?? this.recent,
   );
@@ -86,7 +89,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
   static const _kBind = 'receiver.bindAddress';
   static const _kFilter = 'receiver.sourceFilter';
   static const _kHw = 'receiver.preferHardware';
-  static const _kDiag = 'ui.showDiagnostics';
+  static const _kDiag = 'ui.diagnostics';
   static const _kLayout = 'ui.layout';
   static const _kMain = 'ui.mainSource';
   static const _kKeep = 'video.keepLastFrame';
@@ -127,7 +130,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
       layout: byName(LayoutMode.values, p.getString(_kLayout), LayoutMode.sideBySide),
       mainSource: byName(Source.values, p.getString(_kMain), Source.dji),
       keepLastFrame: p.getBool(_kKeep) ?? true,
-      showDiagnostics: p.getBool(_kDiag) ?? false,
+      diagnostics: {
+        for (final n in p.getStringList(_kDiag) ?? const <String>[]) ...Source.values.where((s) => s.name == n),
+      },
       showReadout: p.getBool(_kReadout) ?? true,
       recent: recent,
     );
@@ -170,9 +175,19 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await _p.setBool(_kReadout, v);
   }
 
-  Future<void> toggleDiagnostics() async {
-    state = state.copyWith(showDiagnostics: !state.showDiagnostics);
-    await _p.setBool(_kDiag, state.showDiagnostics);
+  /// Toolbar / D key: all panels on, or all off if any is open.
+  Future<void> toggleDiagnostics() => _setDiagnostics(state.diagnostics.isEmpty ? Source.values.toSet() : const {});
+
+  /// A tile's own button: only that tile.
+  Future<void> toggleDiagnosticsFor(Source s) {
+    final d = {...state.diagnostics};
+    d.contains(s) ? d.remove(s) : d.add(s);
+    return _setDiagnostics(d);
+  }
+
+  Future<void> _setDiagnostics(Set<Source> d) async {
+    state = state.copyWith(diagnostics: d);
+    await _p.setStringList(_kDiag, d.map((e) => e.name).toList());
   }
 
   /// Remember a channel that showed video (most recent first, no duplicates).
