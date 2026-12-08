@@ -13,7 +13,11 @@ Priorities, in order:
 7. Extensible to other receiver types.
 8. A clean, consistent UX.
 
-One receiver and one feed at a time: no multiview.
+Up to two feeds at once (user decision, 2026-12-08): at most **1 DJI** (Cosmostreamer) **and 1 analog/HDZero** (USB SDR adapter), shown side by side (default), single or picture-in-picture. No other multiview.
+
+The analog/HDZero receiver should reach feature parity with Kepyur (https://github.com/gilankpam/kepyur, GPL-2.0): scan, tune manually, link readout, fading stripes, last frame kept dimmed on loss, colour filter, diversity, HDZero format. **Reusing Kepyur/wifi-sdr code makes distributions GPL-2.0 bound; get the user's licence decision before integrating any of it.**
+
+UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWpPnKKJVVQyHgtKI3fx), summary in `docs/design/ux-notes.md`.
 
 ## Hardware
 - MacBook Air M2 (16 GB), macOS 27.2.1, Xcode 27.2.
@@ -38,9 +42,9 @@ One receiver and one feed at a time: no multiview.
 
 **Out of scope now:**
 - direct DJI USB, firmware mods, USB gadget bridge;
-- analog/SDR/Kepyur/T4U, HDZero, Goggles 3;
+- analog/SDR/Kepyur/T4U and HDZero implementation, until the adapter is verified and the user starts that phase; Goggles 3;
 - Windows/Linux/mobile implementations;
-- multiview, RTSP, recording, OBS, virtual camera, retransmission, audio, H.265 (unless the verified stream needs it);
+- more than the two feeds above, RTSP, recording, OBS, virtual camera, retransmission, audio, H.265 (unless the verified stream needs it);
 - cloud, accounts, backend, database, telemetry;
 - automatic network configuration;
 - branding, final naming, distribution infrastructure, auto-update, signing, notarisation.
