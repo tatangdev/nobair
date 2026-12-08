@@ -53,6 +53,9 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
           Row(
             children: [
               InkWell(
+                // Not focusable: Space is the global start/stop shortcut and must not
+                // also press a focused control.
+                canRequestFocus: false,
                 onTap: () => ref.read(panelProvider.notifier).open(Panel.channels),
                 child: Row(
                   children: [
@@ -89,6 +92,9 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: InkWell(
+                            // Not focusable: Space is the global start/stop shortcut and must not
+                            // also press a focused control.
+                            canRequestFocus: false,
                             borderRadius: BorderRadius.circular(R.card),
                             onTap: ready ? () => tune(r) : null,
                             child: RaisedCard(
@@ -198,6 +204,9 @@ class _Cell extends StatelessWidget {
             side: BorderSide(color: selected ? C.accent : C.border),
           ),
           child: InkWell(
+            // Not focusable: Space is the global start/stop shortcut and must not
+            // also press a focused control.
+            canRequestFocus: false,
             key: ValueKey('cell-${channel.name}'),
             borderRadius: BorderRadius.circular(8),
             onTap: enabled ? onTap : null,

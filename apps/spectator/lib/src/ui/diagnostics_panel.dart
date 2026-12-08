@@ -66,6 +66,8 @@ class DiagnosticsPanel extends ConsumerWidget {
       ('Decoded', '${fmtNum(s.decodedFps)} fps'),
       ('Shown', '${fmtNum(s.renderedFps)} fps'),
       ('Stale skipped', '${s.droppedStaleFrames}'),
+      ('Repeated', '${s.reshownFrames}'),
+      ('Empty display frames', '${s.emptyDisplayFrames}'),
       ('Decode time', s.avgDecodeMs == null ? '—' : '${fmtNum(s.avgDecodeMs, digits: 2)} ms'),
       ('Decode errors', '${s.decodeErrors}'),
       ('Queue', '${s.queueDepth} / ${s.queueCapacity}'),

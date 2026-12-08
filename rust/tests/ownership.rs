@@ -147,3 +147,21 @@ fn clear_notifies_the_display() {
     p.set_notify(None, std::ptr::null_mut());
     unsafe { fpv_buffer_release(o) };
 }
+
+/// `empty` counts display requests that got nothing (a blank display
+/// frame); `reshown` counts requests answered with the previous picture.
+/// Together they tell a black flash apart from a skipped picture.
+#[test]
+fn display_counters_separate_empty_from_reshown() {
+    let p = Presenter::new();
+    assert!(p.take_for_display().is_none());
+    assert_eq!(p.counters().empty, 1, "nothing published yet");
+    let (o, b) = new_buffer();
+    p.publish(b);
+    drop(p.take_for_display().unwrap());
+    drop(p.take_for_display().unwrap());
+    let c = p.counters();
+    assert_eq!((c.taken, c.reshown, c.empty), (1, 1, 1));
+    p.clear();
+    unsafe { fpv_buffer_release(o) };
+}

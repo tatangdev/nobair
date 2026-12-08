@@ -96,6 +96,10 @@ pub struct Snapshot {
     pub rendered_frames: u64,
     pub rendered_fps: Option<f64>,
     pub dropped_stale_frames: u64,
+    /// Display requests answered with the previous picture (nothing newer).
+    pub reshown_frames: u64,
+    /// Display requests answered with nothing while this session ran.
+    pub empty_display_frames: u64,
     pub corrupt_frames: u64,
     pub decode_errors: u64,
     pub parser_errors: u64,
@@ -133,6 +137,8 @@ impl Snapshot {
             rendered_frames: 0,
             rendered_fps: None,
             dropped_stale_frames: 0,
+            reshown_frames: 0,
+            empty_display_frames: 0,
             corrupt_frames: 0,
             decode_errors: 0,
             parser_errors: 0,
@@ -165,6 +171,8 @@ pub struct Session {
     listen: SocketAddr,
     taken_at_start: u64,
     dropped_at_start: u64,
+    reshown_at_start: u64,
+    empty_at_start: u64,
     threads: Vec<JoinHandle<()>>,
     rates: Mutex<Rates>,
 }
@@ -230,6 +238,8 @@ impl Session {
             listen,
             taken_at_start: c.taken,
             dropped_at_start: c.dropped_stale,
+            reshown_at_start: c.reshown,
+            empty_at_start: c.empty,
             threads: vec![net, dec_thread],
             rates: Mutex::new(Rates {
                 bytes: RateWindow::new(window),
@@ -316,6 +326,8 @@ impl Session {
             rendered_frames: rendered,
             rendered_fps: rfps,
             dropped_stale_frames: pc.dropped_stale.saturating_sub(self.dropped_at_start),
+            reshown_frames: pc.reshown.saturating_sub(self.reshown_at_start),
+            empty_display_frames: pc.empty.saturating_sub(self.empty_at_start),
             corrupt_frames: s.corrupt_frames.load(ld),
             decode_errors: s.decode_errors.load(ld),
             parser_errors: s.parser_errors.load(ld),

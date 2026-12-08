@@ -39,6 +39,9 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 InkWell(
+                  // Not focusable: Space is the global start/stop shortcut and must not
+                  // also press a focused control.
+                  canRequestFocus: false,
                   onTap: () => ref.read(panelProvider.notifier).close(),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
@@ -204,12 +207,24 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
       case _Page.about:
         return _Section(
           title: 'About',
-          subtitle: 'Nobair · GPL-2.0-or-later',
+          subtitle: 'Nobair · development build · GPL-2.0-or-later · github.com/tatangdev/nobair',
           rows: [
             _Note('Spectator display for group FPV flying. Never use it as the pilot\'s flight display.'),
             _Note(
-              'Analog / HDZero receiver: Kepyur (github.com/gilankpam/kepyur, GPL-2.0), built on wifi-sdr and devourer. '
-              'DJI decoding: FFmpeg (LGPL) with VideoToolbox.',
+              'Analog and HDZero reception is Kepyur by Gilang and contributors (github.com/gilankpam/kepyur), '
+              'built on wifi-sdr (snokvist) and devourer (OpenIPC). Nobair builds it unmodified.',
+            ),
+            _Note(
+              'DJI video comes from Cosmostreamer on your Raspberry Pi and is decoded with FFmpeg and Apple VideoToolbox. '
+              'Also uses libusb, Flutter and Riverpod.',
+            ),
+            _Note(
+              'Builds with the analog receiver are distributed under GPL-2.0. Full credits and licences: '
+              'ACKNOWLEDGMENTS.md and docs/third-party-licenses.md in the repository.',
+            ),
+            _Note(
+              'Developed with extensive AI assistance (Claude Code). Direction, hardware testing and releases are the '
+              'project owner\'s responsibility.',
             ),
             _Note('Works fully offline. No accounts, no telemetry.'),
           ],

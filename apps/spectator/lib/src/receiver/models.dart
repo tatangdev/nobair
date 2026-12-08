@@ -69,6 +69,8 @@ class SessionStatus {
     this.renderedFrames = 0,
     this.renderedFps,
     this.droppedStaleFrames = 0,
+    this.reshownFrames = 0,
+    this.emptyDisplayFrames = 0,
     this.corruptFrames = 0,
     this.decodeErrors = 0,
     this.parserErrors = 0,
@@ -103,6 +105,12 @@ class SessionStatus {
   final int renderedFrames;
   final double? renderedFps;
   final int droppedStaleFrames;
+
+  /// Display frames that repeated the previous picture (nothing newer).
+  final int reshownFrames;
+
+  /// Display frames that got no picture at all (would paint black).
+  final int emptyDisplayFrames;
   final int corruptFrames;
   final int decodeErrors;
   final int parserErrors;
@@ -141,6 +149,8 @@ class SessionStatus {
       renderedFrames: i('rendered_frames'),
       renderedFps: od('rendered_fps'),
       droppedStaleFrames: i('dropped_stale_frames'),
+      reshownFrames: i('reshown_frames'),
+      emptyDisplayFrames: i('empty_display_frames'),
       corruptFrames: i('corrupt_frames'),
       decodeErrors: i('decode_errors'),
       parserErrors: i('parser_errors'),

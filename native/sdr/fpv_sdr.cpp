@@ -125,7 +125,10 @@ void fpv_sdr_free(FpvSdr *s) {
     if (s->radio && s->radio->is_open()) s->radio->close();
   } catch (...) {
   }
-  s->radio.reset();  // joins Kepyur's threads; no callback after this
+  try {
+    s->radio.reset();  // joins Kepyur's threads; no callback after this
+  } catch (...) {
+  }
 #ifdef __APPLE__
   if (s->pool) CVPixelBufferPoolRelease(s->pool);
 #endif
@@ -151,7 +154,14 @@ void fpv_sdr_close(FpvSdr *s) {
   }
 }
 
-int32_t fpv_sdr_is_open(FpvSdr *s) { return s->radio->is_open() ? 1 : 0; }
+// No C++ exception may cross the C ABI (std::mutex locking can throw).
+int32_t fpv_sdr_is_open(FpvSdr *s) {
+  try {
+    return s->radio->is_open() ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
+}
 
 static kp::Kind kind_of(int32_t k) { return k == FPV_SDR_KIND_HDZ ? kp::Kind::Hdz : kp::Kind::Analog; }
 
@@ -179,19 +189,36 @@ void fpv_sdr_idle(FpvSdr *s) {
   } catch (...) {
   }
 }
-void fpv_sdr_set_comb(FpvSdr *s, int32_t on) { s->radio->set_comb(on != 0); }
+void fpv_sdr_set_comb(FpvSdr *s, int32_t on) {
+  try {
+    s->radio->set_comb(on != 0);
+  } catch (...) {
+  }
+}
 void fpv_sdr_set_diversity(FpvSdr *s, int32_t d) {
-  s->radio->set_diversity(d == FPV_SDR_DIVERSITY_COMBINE ? kp::Diversity::Combine
-                          : d == FPV_SDR_DIVERSITY_BEST  ? kp::Diversity::Best
-                                                         : kp::Diversity::One);
+  try {
+    s->radio->set_diversity(d == FPV_SDR_DIVERSITY_COMBINE ? kp::Diversity::Combine
+                            : d == FPV_SDR_DIVERSITY_BEST  ? kp::Diversity::Best
+                                                           : kp::Diversity::One);
+  } catch (...) {
+  }
 }
 int32_t fpv_sdr_set_hdz_format(FpvSdr *s, const char *name) {
-  hdz::Format f;
-  if (!name || !hdz::parse_format(name, f)) return -1;
-  s->radio->set_hdz_format(f);
-  return 0;
+  try {
+    hdz::Format f;
+    if (!name || !hdz::parse_format(name, f)) return -1;
+    s->radio->set_hdz_format(f);
+    return 0;
+  } catch (...) {
+    return -1;
+  }
 }
-void fpv_sdr_note_display(FpvSdr *s, double ms) { s->radio->note_display(ms); }
+void fpv_sdr_note_display(FpvSdr *s, double ms) {
+  try {
+    s->radio->note_display(ms);
+  } catch (...) {
+  }
+}
 
 char *fpv_sdr_status_json(FpvSdr *s) {
   try {

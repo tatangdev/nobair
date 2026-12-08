@@ -104,9 +104,12 @@ pub extern "C" fn fpv_texture_set_frame_callback(
     cb: Option<FrameAvailableFn>,
     user: *mut c_void,
 ) {
-    if let Some(p) = presenter(source) {
-        p.set_notify(cb, user);
-    }
+    // No unwinding across the C ABI (called from the platform's threads).
+    let _ = std::panic::catch_unwind(|| {
+        if let Some(p) = presenter(source) {
+            p.set_notify(cb, user);
+        }
+    });
 }
 
 /// The picture to display for `source`: the newest decoded one, or the
@@ -116,9 +119,13 @@ pub extern "C" fn fpv_texture_set_frame_callback(
 /// does exactly that.
 #[no_mangle]
 pub extern "C" fn fpv_texture_take_latest(source: i32) -> *mut c_void {
-    presenter(source)
-        .and_then(|p| p.take_for_display())
-        .map_or(std::ptr::null_mut(), |b| b.into_raw())
+    // Called on the raster thread: a panic must not unwind into the engine.
+    std::panic::catch_unwind(|| {
+        presenter(source)
+            .and_then(|p| p.take_for_display())
+            .map_or(std::ptr::null_mut(), |b| b.into_raw())
+    })
+    .unwrap_or(std::ptr::null_mut())
 }
 
 fn presenter(source: i32) -> Option<&'static std::sync::Arc<crate::video::presenter::Presenter>> {
@@ -209,6 +216,8 @@ pub fn status_json(s: &SessionStatus) -> String {
     o.u("rendered_frames", Some(s.rendered_frames));
     o.f("rendered_fps", s.rendered_fps);
     o.u("dropped_stale_frames", Some(s.dropped_stale_frames));
+    o.u("reshown_frames", Some(s.reshown_frames));
+    o.u("empty_display_frames", Some(s.empty_display_frames));
     o.u("corrupt_frames", Some(s.corrupt_frames));
     o.u("decode_errors", Some(s.decode_errors));
     o.u("parser_errors", Some(s.parser_errors));

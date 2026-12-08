@@ -39,6 +39,7 @@ struct FpvDecoder {
 #ifdef __APPLE__
     CVPixelBufferPoolRef sw_pool;
     int sw_pool_w, sw_pool_h;
+    OSType sw_pool_fmt; /* video- or full-range NV12 */
 #endif
 };
 
@@ -130,7 +131,7 @@ static CVPixelBufferRef sw_to_pixel_buffer(FpvDecoder *d, const AVFrame *f) {
     int full = f->format == AV_PIX_FMT_YUVJ420P || f->color_range == AVCOL_RANGE_JPEG;
     OSType fmt = full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
                       : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
-    if (!d->sw_pool || d->sw_pool_w != f->width || d->sw_pool_h != f->height) {
+    if (!d->sw_pool || d->sw_pool_w != f->width || d->sw_pool_h != f->height || d->sw_pool_fmt != fmt) {
         if (d->sw_pool) CVPixelBufferPoolRelease(d->sw_pool);
         d->sw_pool = NULL;
         CFMutableDictionaryRef attrs = CFDictionaryCreateMutable(
@@ -150,6 +151,7 @@ static CVPixelBufferRef sw_to_pixel_buffer(FpvDecoder *d, const AVFrame *f) {
         CFRelease(nw); CFRelease(nh); CFRelease(nf); CFRelease(empty); CFRelease(attrs);
         d->sw_pool_w = f->width;
         d->sw_pool_h = f->height;
+        d->sw_pool_fmt = fmt;
         if (!d->sw_pool) return NULL;
     }
     CVPixelBufferRef pb = NULL;
@@ -222,6 +224,7 @@ int32_t fpv_decoder_push(FpvDecoder *d, const uint8_t *data, size_t len,
                          FpvFrameCallback cb, void *user, FpvPushStats *st) {
     FpvPushStats local = {0};
     if (!st) st = &local;
+    if (!d || !d->parser) return AVERROR(ENOMEM); /* parser re-init failed in reset */
     while (len > 0) {
         uint8_t *out = NULL;
         int out_size = 0;
@@ -243,7 +246,8 @@ int32_t fpv_decoder_push(FpvDecoder *d, const uint8_t *data, size_t len,
             spent = 0;
             rc = avcodec_send_packet(d->ctx, d->pkt);
         }
-        if (rc < 0 && rc != AVERROR(EAGAIN)) st->decode_errors++;
+        /* A second EAGAIN also means this access unit was not decoded. */
+        if (rc < 0) st->decode_errors++;
         drain(d, spent, cb, user, st);
     }
     return 0;

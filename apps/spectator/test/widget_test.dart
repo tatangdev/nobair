@@ -242,4 +242,37 @@ void main() {
     expect(find.byKey(const ValueKey('mini-sdr')), findsOneWidget);
     await stopAll(t, c);
   });
+
+  testWidgets('About credits upstream projects and discloses AI assistance', (t) async {
+    final c = await pump(t, FakeBackend());
+    await openPanel(t, c, Panel.settings);
+    await t.tap(find.text('About'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Kepyur by Gilang'), findsOneWidget);
+    expect(find.textContaining('Cosmostreamer on your Raspberry Pi'), findsOneWidget);
+    expect(find.textContaining('AI assistance'), findsOneWidget);
+    expect(find.textContaining('Never use it as the pilot'), findsOneWidget);
+  });
+
+  testWidgets('Tab never focuses a panel control, so Space only toggles the source', (t) async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    await c.read(settingsProvider.notifier).setMainSource(Source.sdr);
+    await openPanel(t, c, Panel.tune);
+    for (var i = 0; i < 6; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
+    await t.pump();
+    final focused = FocusManager.instance.primaryFocus?.context?.widget;
+    expect(focused, isNot(isA<InkWell>()), reason: 'focused: $focused');
+    final before = List.of(sdr.calls);
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    expect(c.read(sdrProvider).running, isFalse, reason: 'Space stopped the main source');
+    expect(sdr.calls.skip(before.length).where((x) => x.startsWith('watch')), isEmpty, reason: 'no tune cell pressed');
+    await t.pump(const Duration(seconds: 4));
+  });
 }

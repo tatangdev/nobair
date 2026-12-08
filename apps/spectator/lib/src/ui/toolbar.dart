@@ -85,6 +85,9 @@ class AppToolbar extends ConsumerWidget {
                 side: const BorderSide(color: C.borderStrong),
               ),
               child: InkWell(
+                // Not focusable: Space is the global start/stop shortcut and must not
+                // also press a focused control.
+                canRequestFocus: false,
                 key: const ValueKey('sources-button'),
                 borderRadius: BorderRadius.circular(8),
                 onTap: () => ref.read(panelProvider.notifier).toggle(Panel.sources),

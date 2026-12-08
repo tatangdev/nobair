@@ -16,7 +16,14 @@
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// The presenter is used from the platform's raster thread through the C
+/// ABI. A panic elsewhere must not poison it into aborting the app there:
+/// the guarded data (an optional buffer) is always valid, so recover it.
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 use super::frame::PlatformBuffer;
 
@@ -40,6 +47,10 @@ pub struct Presenter {
     published: AtomicU64,
     taken: AtomicU64,
     reshown: AtomicU64,
+    /// Display requests answered with nothing (no picture since `clear`).
+    /// While live this should stay flat; if it grows, the display painted
+    /// an empty frame (diagnoses black flashes).
+    empty: AtomicU64,
     dropped_stale: AtomicU64,
 }
 
@@ -49,6 +60,8 @@ pub struct PresenterCounters {
     pub taken: u64,
     /// Display requests answered with the previous picture (no newer one).
     pub reshown: u64,
+    /// Display requests answered with nothing.
+    pub empty: u64,
     pub dropped_stale: u64,
     pub pending: u64,
 }
@@ -62,18 +75,19 @@ impl Presenter {
             published: AtomicU64::new(0),
             taken: AtomicU64::new(0),
             reshown: AtomicU64::new(0),
+            empty: AtomicU64::new(0),
             dropped_stale: AtomicU64::new(0),
         }
     }
 
     pub fn publish(&self, buffer: PlatformBuffer) {
-        let old = self.slot.lock().unwrap().replace(buffer);
+        let old = lock(&self.slot).replace(buffer);
         self.published.fetch_add(1, Ordering::Relaxed);
         if old.is_some() {
             self.dropped_stale.fetch_add(1, Ordering::Relaxed);
         }
         drop(old); // release outside the lock
-        if let Some(n) = self.notify.lock().unwrap().as_ref() {
+        if let Some(n) = lock(&self.notify).as_ref() {
             // SAFETY: registered by the platform, valid until unregistered.
             unsafe { (n.cb)(n.user) }
         }
@@ -81,7 +95,7 @@ impl Presenter {
 
     /// Take the newest picture, if any (ownership to the caller).
     pub fn take(&self) -> Option<PlatformBuffer> {
-        let b = self.slot.lock().unwrap().take();
+        let b = lock(&self.slot).take();
         if b.is_some() {
             self.taken.fetch_add(1, Ordering::Relaxed);
         }
@@ -92,7 +106,7 @@ impl Presenter {
     /// one handed out last (never null while a picture has been shown since
     /// the last `clear`). The caller receives its own retained reference.
     pub fn take_for_display(&self) -> Option<PlatformBuffer> {
-        let mut shown = self.shown.lock().unwrap();
+        let mut shown = lock(&self.shown);
         if let Some(newest) = self.take() {
             let out = newest.clone();
             let previous = shown.replace(newest);
@@ -103,6 +117,8 @@ impl Presenter {
         let again = shown.clone();
         if again.is_some() {
             self.reshown.fetch_add(1, Ordering::Relaxed);
+        } else {
+            self.empty.fetch_add(1, Ordering::Relaxed);
         }
         again
     }
@@ -113,13 +129,13 @@ impl Presenter {
     /// asks again after a frame-available call, so without it a cleared
     /// picture would stay on screen.
     pub fn clear(&self) {
-        let old = self.slot.lock().unwrap().take();
-        let shown = self.shown.lock().unwrap().take();
+        let old = lock(&self.slot).take();
+        let shown = lock(&self.shown).take();
         let had = old.is_some() || shown.is_some();
         drop(old);
         drop(shown);
         if had {
-            if let Some(n) = self.notify.lock().unwrap().as_ref() {
+            if let Some(n) = lock(&self.notify).as_ref() {
                 // SAFETY: registered by the platform, valid until unregistered.
                 unsafe { (n.cb)(n.user) }
             }
@@ -127,7 +143,7 @@ impl Presenter {
     }
 
     pub fn set_notify(&self, cb: Option<FrameAvailableFn>, user: *mut c_void) {
-        *self.notify.lock().unwrap() = cb.map(|cb| Notify { cb, user });
+        *lock(&self.notify) = cb.map(|cb| Notify { cb, user });
     }
 
     pub fn counters(&self) -> PresenterCounters {
@@ -135,8 +151,9 @@ impl Presenter {
             published: self.published.load(Ordering::Relaxed),
             taken: self.taken.load(Ordering::Relaxed),
             reshown: self.reshown.load(Ordering::Relaxed),
+            empty: self.empty.load(Ordering::Relaxed),
             dropped_stale: self.dropped_stale.load(Ordering::Relaxed),
-            pending: self.slot.lock().unwrap().is_some() as u64,
+            pending: lock(&self.slot).is_some() as u64,
         }
     }
 }

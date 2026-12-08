@@ -186,6 +186,9 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
           ),
           const SizedBox(height: 8),
           InkWell(
+            // Not focusable: Space is the global start/stop shortcut and must not
+            // also press a focused control.
+            canRequestFocus: false,
             onTap: () => setState(() => _advanced = !_advanced),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 8),
