@@ -1,0 +1,25 @@
+// Links the Rust core (rust/) into the Runner executable.
+// The static library is built by the "Build Rust core" script phase
+// (scripts/build-rust-core.sh) before Swift sources are compiled.
+//
+// FPV_FFMPEG_DIR: development FFmpeg (headers + dylibs). Homebrew by default;
+// override in RustCore.local.xcconfig (gitignored). The resulting app links
+// these dylibs by absolute install name, i.e. it is a DEVELOPMENT build that
+// needs this FFmpeg present at runtime. See docs/architecture/packaging.md.
+FPV_REPO_ROOT = $(PROJECT_DIR)/../../..
+FPV_RUST_DIR = $(FPV_REPO_ROOT)/rust
+FPV_FFMPEG_DIR = /opt/homebrew/opt/ffmpeg
+
+#include? "RustCore.local.xcconfig"
+
+HEADER_SEARCH_PATHS = $(inherited) $(FPV_RUST_DIR)/include
+SWIFT_OBJC_BRIDGING_HEADER = Runner/Runner-Bridging-Header.h
+// -force_load pulls in every object of the Rust core. -export_dynamic keeps
+// global symbols through Release dead-stripping: the fpv_receiver_* functions
+// are referenced only by Dart at runtime (@Native, resolved from the
+// process), so the linker cannot see them as used.
+OTHER_LDFLAGS = $(inherited) -Wl,-export_dynamic -force_load $(FPV_RUST_DIR)/target/release/libfpv_core.a -L$(FPV_FFMPEG_DIR)/lib -lavcodec -lavutil -framework CoreVideo -framework CoreFoundation
+
+// Apple Silicon only for now: the Rust core and development FFmpeg are
+// built for arm64. A universal build needs an x86_64 Rust target and FFmpeg.
+ARCHS = arm64
