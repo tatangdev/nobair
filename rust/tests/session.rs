@@ -54,12 +54,19 @@ fn plays_fixture_and_presents_latest_frame() {
     // The parser emits an access unit when the next one starts, so the
     // final picture of a finished stream is held back: 59 of 60.
     assert_eq!(snap.access_units, 59);
+    // Hosted CI runs macOS in a VM, which may not expose VideoToolbox
+    // hardware decoding; it sets NOBAIR_CI_SOFTWARE_DECODE=1 and only
+    // requires a decision either way. Real Macs must use hardware.
     #[cfg(target_os = "macos")]
-    assert_eq!(
-        snap.hardware_decoding,
-        Some(true),
-        "VideoToolbox expected on macOS"
-    );
+    if std::env::var_os("NOBAIR_CI_SOFTWARE_DECODE").is_some() {
+        assert!(snap.hardware_decoding.is_some(), "decode path reported");
+    } else {
+        assert_eq!(
+            snap.hardware_decoding,
+            Some(true),
+            "VideoToolbox expected on macOS"
+        );
+    }
     // Only the newest picture is pending; older ones were dropped as stale.
     assert_eq!(snap.presenter_pending, 1);
     assert_eq!(snap.dropped_stale_frames, snap.decoded_frames - 1);

@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Hardware-independent checks. No releases, no artifacts, no secrets.
+#
+# - Linux (cheap): Dart formatting, Flutter analyzer and tests (fake
+#   receivers, no native code), Rust formatting.
+# - macOS (one job, arm64): the Rust core is macOS-only (CoreVideo,
+#   VideoToolbox, xcrun). It is checked as the DJI-only configuration
+#   (--no-default-features), so no Kepyur submodules, CMake toolchain or
+#   libusb are needed. The full analog/HDZero build and `flutter build macos`
+#   stay local: they need the submodules, extra Homebrew tools and CocoaPods.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter:
+    name: Flutter + rustfmt (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/spectator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.2
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Dart format
+        run: dart format --line-length 120 --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test
+      - name: Rust format
+        working-directory: rust
+        run: cargo fmt --check
+
+  rust-dji-only:
+    name: Rust core, DJI-only (macOS)
+    runs-on: macos-14
+    timeout-minutes: 25
+    env:
+      # FFmpeg from Homebrew is a development dependency only (see
+      # docs/architecture/packaging.md); CI never produces a distributable.
+      FPV_FFMPEG_DIR: /opt/homebrew/opt/ffmpeg
+      # Hosted macOS VMs may lack VideoToolbox hardware decoding.
+      NOBAIR_CI_SOFTWARE_DECODE: '1'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Install FFmpeg (Homebrew, development only)
+        run: brew install ffmpeg
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-dji-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock', 'rust/build.rs', 'rust/native/**') }}
+      - name: Clippy
+        run: cargo clippy --all-targets --no-default-features -- -D warnings
+      - name: Tests
+        run: cargo test --no-default-features
+      - name: DJI-only release build
+        run: cargo build --release --no-default-features
