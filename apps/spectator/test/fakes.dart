@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:fpv_spectator/src/core/native.dart';
 import 'package:fpv_spectator/src/receiver/models.dart';
 import 'package:fpv_spectator/src/receiver/receiver_backend.dart';
+import 'package:fpv_spectator/src/sdr/channels.dart' show nearestChannel;
 import 'package:fpv_spectator/src/sdr/sdr_backend.dart';
 import 'package:fpv_spectator/src/sdr/sdr_models.dart';
 import 'package:fpv_spectator/src/state/sdr_session.dart';
@@ -79,6 +80,10 @@ class FakeSdr implements SdrBackend {
       throw NativeException(f);
     }
     calls.add('watch:${channel.mhz.round()}');
+    // Kepyur reports the new channel at once, not locked yet
+    if (next.radio?.watch != null) {
+      next = sdrLive(locked: false, mhz: channel.mhz, name: nearestChannel(channel.mhz)?.name ?? '');
+    }
   }
 
   @override

@@ -160,6 +160,31 @@ void main() {
       c.dispose();
     });
 
+    test('a second pick before the next poll starts from the channel just picked', () async {
+      final (c, sdr) = await setUpSdr(sdrLive(mhz: 5658, name: 'R1'));
+      final ctl = c.read(sdrProvider.notifier);
+      ctl.refresh();
+      // R1 → R2 → R1 within one poll: the radio must end on R1
+      ctl.watch(const ChannelRef(5695));
+      ctl.watch(const ChannelRef(5658));
+      expect(sdr.calls.where((x) => x.startsWith('watch')), ['watch:5695', 'watch:5658']);
+      expect(c.read(sdrProvider).status.radio!.watch!.mhz, 5658);
+      ctl.stop();
+      c.dispose();
+    });
+
+    test('diversity or colour filter changes watch the channel again (the decoder is rebuilt)', () async {
+      final (c, sdr) = await setUpSdr(sdrLive(mhz: 5917, name: 'R8'));
+      final ctl = c.read(sdrProvider.notifier);
+      ctl.refresh();
+      ctl.configure(const SdrSettings(diversity: Diversity.best, colourFilter: true));
+      expect(sdr.calls, containsAllInOrder(['configure:best', 'watch:5917']));
+      expect(c.read(sdrProvider).tuning, isTrue);
+      await Future<void>.delayed(Duration.zero); // the setting is saved
+      ctl.stop();
+      c.dispose();
+    });
+
     test('changing channel starts over', () async {
       final (c, sdr) = await setUpSdr(sdrLive(mhz: 5917, name: 'R8'));
       final ctl = c.read(sdrProvider.notifier);

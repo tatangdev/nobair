@@ -113,9 +113,20 @@ class SdrController extends Notifier<SdrView> {
     }
   }
 
-  void scan() => _run(_b.scan);
+  /// Kepyur takes a scan or watch at once (its status reports the new mode right away), so the status is read
+  /// again straight after one: a second click before the next poll must step from the channel just picked, and
+  /// picking the previous channel again must not be mistaken for the one already on screen.
+  void _sync() => state = state.copyWith(status: _b.status());
 
-  void stopScan() => _run(_b.stopScan);
+  void scan() {
+    _run(_b.scan);
+    if (state.error == null) _sync();
+  }
+
+  void stopScan() {
+    _run(_b.stopScan);
+    if (state.error == null) _sync();
+  }
 
   /// Tune to [c]; [channel]: which named channel it is, when the user picked one by name.
   void watch(ChannelRef c, {FpvChannel? channel}) {
@@ -130,6 +141,7 @@ class SdrController extends Notifier<SdrView> {
     _run(() => _b.watch(c));
     if (state.error != null) return;
     state = state.copyWith(picked: channel, clearPicked: channel == null);
+    _sync();
     _retuned();
   }
 
@@ -151,10 +163,24 @@ class SdrController extends Notifier<SdrView> {
     ref.read(settingsProvider.notifier).setSdr(s);
     if (!state.running) return;
     if (state.status.phase == SdrPhase.ready) {
-      _run(() => _b.configure(s));
+      _apply(s);
     } else {
       _pendingConfig = true;
     }
+  }
+
+  /// Diversity and the colour filter take effect when Kepyur builds the decoder, which a watch does: watch the
+  /// channel on screen again, as Kepyur's own app does after either change (web/app/src/lib/app.svelte.js
+  /// setPref). A scan in progress picks them up when it starts watching.
+  void _apply(SdrSettings s) {
+    _run(() => _b.configure(s));
+    if (state.error != null) return;
+    final w = state.status.radio?.watch;
+    if (w == null) return;
+    _run(() => _b.watch(ChannelRef(w.mhz)));
+    if (state.error != null) return;
+    _sync();
+    _retuned();
   }
 
   void refresh() {
@@ -164,7 +190,7 @@ class SdrController extends Notifier<SdrView> {
     state = state.copyWith(status: st, tuning: tuning, lockedSinceTune: lockedSinceTune);
     if (_pendingConfig && st.phase == SdrPhase.ready) {
       _pendingConfig = false;
-      _run(() => _b.configure(ref.read(settingsProvider).sdr));
+      _apply(ref.read(settingsProvider).sdr);
     }
     // Remember a channel once it shows video.
     final w = st.radio?.watch;
