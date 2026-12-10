@@ -150,7 +150,8 @@ final class VideoTexturePlugin: NSObject, FlutterPlugin {
     fpv_texture_set_frame_callback(0, nil, nil)
     fpv_texture_set_frame_callback(1, nil, nil)
     fpv_receiver_stop()
-    fpv_sdr_session_stop()
+    // Stopping closes the adapter on a helper thread; give it a moment so the chip is left idle.
+    _ = fpv_sdr_session_stop_and_wait(2000)
   }
 
   deinit {

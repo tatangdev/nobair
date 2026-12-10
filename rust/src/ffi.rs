@@ -319,6 +319,15 @@ mod sdr_ffi {
         let _ = std::panic::catch_unwind(api::stop);
     }
 
+    /// Stop, then wait up to `timeout_ms` for the adapter to be closed (app exit). 1 if it was.
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_stop_and_wait(timeout_ms: u32) -> i32 {
+        std::panic::catch_unwind(|| {
+            api::stop_and_wait(std::time::Duration::from_millis(timeout_ms.into()))
+        })
+        .unwrap_or(false) as i32
+    }
+
     /// systems: 1 analog, 2 HDZero, 3 both.
     #[no_mangle]
     pub extern "C" fn fpv_sdr_session_scan(systems: i32, err: *mut c_char, err_len: usize) -> i32 {
@@ -417,6 +426,10 @@ mod sdr_stubs {
     }
     #[no_mangle]
     pub extern "C" fn fpv_sdr_session_stop() {}
+    #[no_mangle]
+    pub extern "C" fn fpv_sdr_session_stop_and_wait(_timeout_ms: u32) -> i32 {
+        1
+    }
     #[no_mangle]
     pub extern "C" fn fpv_sdr_session_scan(_systems: i32, err: *mut c_char, err_len: usize) -> i32 {
         write_err(err, err_len, MSG);

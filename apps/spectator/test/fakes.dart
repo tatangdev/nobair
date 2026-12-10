@@ -106,6 +106,7 @@ SdrStatus sdrLive({
   int frames = 300,
   double mhz = 5769.0,
   String name = 'R4',
+  String usb = 'ok',
   List<Map<String, Object?>> pilots = const [],
 }) => SdrStatus.fromJson({
   'phase': 'ready',
@@ -129,6 +130,7 @@ SdrStatus sdrLive({
       'fps': 59.94,
       'bars': bars,
       'latency_ms': 8.1,
+      'usb': usb,
     },
     'video': {'std': 'NTSC', 'locked': locked},
     'ant_snr_db': [12.0, 9.0],

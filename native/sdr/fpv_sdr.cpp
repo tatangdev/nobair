@@ -169,19 +169,24 @@ void switch_to_usb3() {
             res.detail.c_str());
     if (res.r != wsdr::Usb3Switch::Requested) return;
   }
+  // Wait for it to come back: at USB 3, or (a port or cable without USB 3 lines) at USB 2 after it was gone.
   using clock = std::chrono::steady_clock;
   const auto start = clock::now();
+  bool gone = false;
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
   while (clock::now() - start < std::chrono::seconds(6)) {
     const Found g = find_8812bu();
-    if (g.bus >= 0 && g.speed >= LIBUSB_SPEED_SUPER) {
+    if (g.bus < 0) {
+      gone = true;
+    } else if (g.speed >= LIBUSB_SPEED_SUPER || gone) {
+      if (g.speed < LIBUSB_SPEED_SUPER) KP_LOGW("radio: USB 3 switch: the adapter came back at USB 2");
       // let the new device settle before devourer claims it
       std::this_thread::sleep_for(std::chrono::milliseconds(300));
       return;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
-  KP_LOGI("radio: USB 3 switch: adapter not back at USB 3 within 6 s (USB 2 port or cable?)");
+  KP_LOGW("radio: USB 3 switch: adapter not back within 6 s");
 }
 
 }  // namespace
@@ -248,6 +253,22 @@ void fpv_sdr_close(FpvSdr *s) {
 int32_t fpv_sdr_is_open(FpvSdr *s) {
   try {
     return s->radio->is_open() ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
+}
+
+int32_t fpv_sdr_is_usb3(FpvSdr *s) {
+  try {
+    return s->radio->superspeed() ? 1 : 0;
+  } catch (...) {
+    return 0;
+  }
+}
+
+int32_t fpv_sdr_adapter_present(void) {
+  try {
+    return find_8812bu().bus >= 0 ? 1 : 0;
   } catch (...) {
     return 0;
   }

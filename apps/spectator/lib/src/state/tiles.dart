@@ -300,12 +300,22 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
   final fresh = s.frames > 0 && (s.msSinceFrame ?? 1 << 30) <= 500;
   final readout = showReadout ? sdrReadout(s) : const <String>[];
   if (fresh && w.locked) {
-    final weak = w.bars <= 1;
+    // The USB link, as Kepyur's app shows it: "unstable" (faults, reopens) is a warning, "fallback" (40 MS/s kept
+    // faulting, so it watches at 20) a note.
+    final usbBad = w.usb == 'unstable';
+    final weak = w.bars <= 1 || usbBad;
+    final fps = '${w.fps.toStringAsFixed(w.fps % 1 == 0 ? 0 : 2)} fps';
     return TileView(
       source: Source.sdr,
       state: weak ? TileState.weak : TileState.live,
       badge: badge,
-      pillDetail: weak ? null : '${w.fps.toStringAsFixed(w.fps % 1 == 0 ? 0 : 2)} fps',
+      pillDetail: usbBad
+          ? 'USB unstable'
+          : weak
+          ? null
+          : w.usb == 'fallback'
+          ? '$fps · USB fallback'
+          : fps,
       readout: readout,
       aspect: s.aspectRatio,
       showVideo: true,

@@ -151,6 +151,23 @@ void main() {
       expect(t.showVideo, isFalse);
     });
 
+    test('an unstable USB link is a warning, a fallback a note', () {
+      final bad = sdrTile(
+        SdrView(running: true, status: sdrLive(usb: 'unstable')),
+        keepLastFrame: true,
+        showReadout: false,
+      );
+      expect(bad.state, TileState.weak);
+      expect(bad.pillDetail, 'USB unstable');
+      final fb = sdrTile(
+        SdrView(running: true, status: sdrLive(usb: 'fallback')),
+        keepLastFrame: true,
+        showReadout: false,
+      );
+      expect(fb.state, TileState.live);
+      expect(fb.pillDetail, contains('USB fallback'));
+    });
+
     test('readout can be hidden', () {
       expect(
         sdrTile(SdrView(running: true, status: sdrLive()), keepLastFrame: true, showReadout: false).readout,

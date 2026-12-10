@@ -31,6 +31,9 @@ extern "C" {
     fn fpv_sdr_new(cb: Option<SdrFrameFn>, user: *mut c_void) -> *mut RawSdr;
     fn fpv_sdr_free(s: *mut RawSdr);
     fn fpv_sdr_open(s: *mut RawSdr, err: *mut c_char, err_len: usize) -> i32;
+    fn fpv_sdr_close(s: *mut RawSdr);
+    fn fpv_sdr_is_usb3(s: *mut RawSdr) -> i32;
+    fn fpv_sdr_adapter_present() -> i32;
     fn fpv_sdr_scan(s: *mut RawSdr, systems: i32, prefer_hz: f64, prefer_kind: i32);
     fn fpv_sdr_stop_scan(s: *mut RawSdr);
     fn fpv_sdr_watch(s: *mut RawSdr, hz: f64, kind: i32);
@@ -105,19 +108,23 @@ const NONE: u64 = u64::MAX;
 /// would race for the same USB device.
 static REAPER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 
-fn adapter_busy() -> bool {
-    let mut g = REAPER
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    match g.as_ref() {
-        Some(h) if !h.is_finished() => true,
-        Some(_) => {
-            if let Some(h) = g.take() {
-                let _ = h.join();
-            }
-            false
+/// Wait up to `timeout` for the last stopped session to finish closing the adapter (app exit, so the chip is
+/// left idle rather than mid-stream). True if it has.
+pub fn wait_closed(timeout: Duration) -> bool {
+    let t0 = Instant::now();
+    loop {
+        let done = REAPER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .is_none_or(|h| h.is_finished());
+        if done {
+            return true;
         }
-        None => false,
+        if t0.elapsed() >= timeout {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -132,6 +139,87 @@ struct Inner {
     /// -1 unknown, else VideoKind of the last picture.
     kind: AtomicI32,
     stopping: AtomicBool,
+}
+
+/// Watchdog over the radio's sample blocks ("banks", thousands a second while it watches or scans). Kepyur
+/// has no unplug event on macOS: when the adapter goes, its reopen fails and its radio thread just ends, with
+/// the last status left standing. So: blocks stopped for [`STALL_UNPLUGGED`] and the adapter is no longer on
+/// the bus means unplugged; stopped for [`STALL_DEAD`] with the adapter still there means the receiver gave
+/// up (Kepyur's own jam recovery waits up to 5 s between reopens, so shorter stalls are left to it).
+struct Health {
+    banks: u64,
+    since: Instant,
+    checked: Option<Instant>,
+}
+
+const STALL_UNPLUGGED: Duration = Duration::from_millis(1500);
+const STALL_DEAD: Duration = Duration::from_secs(20);
+const PRESENCE_EVERY: Duration = Duration::from_secs(1);
+
+pub const UNPLUGGED: &str = "The USB adapter was unplugged. Plug it back in and press Start.";
+pub const STOPPED_RECEIVING: &str =
+    "The USB adapter stopped delivering samples. Unplug it, plug it back in and press Start.";
+pub const ON_USB2: &str = "The adapter is connected at USB 2, which is too slow for analog or HDZero video. Use a USB 3 port and the adapter's USB 3 cable (blue), then press Start.";
+
+impl Health {
+    fn new() -> Self {
+        Self {
+            banks: 0,
+            since: Instant::now(),
+            checked: None,
+        }
+    }
+
+    /// The error to show, if the radio has stopped delivering. `present` asks whether the adapter is still
+    /// on the bus (an enumeration, so it is asked at most once a second).
+    fn check(
+        &mut self,
+        radio: &str,
+        now: Instant,
+        present: impl FnOnce() -> bool,
+    ) -> Option<&'static str> {
+        let streaming = matches!(json_field_str(radio, "mode"), Some("watch" | "scan"));
+        let banks = json_field_u64(radio, "banks").unwrap_or(0);
+        if !streaming || banks != self.banks {
+            self.banks = banks;
+            self.since = now;
+            self.checked = None;
+            return None;
+        }
+        let stalled = now.duration_since(self.since);
+        if stalled >= STALL_DEAD {
+            return Some(STOPPED_RECEIVING);
+        }
+        if stalled >= STALL_UNPLUGGED
+            && self
+                .checked
+                .is_none_or(|t| now.duration_since(t) >= PRESENCE_EVERY)
+        {
+            self.checked = Some(now);
+            if !present() {
+                return Some(UNPLUGGED);
+            }
+        }
+        None
+    }
+}
+
+/// The value of `"key":"..."` in Kepyur's flat status JSON (its first occurrence).
+fn json_field_str<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("\"{key}\":\"");
+    let i = json.find(&pat)? + pat.len();
+    let rest = &json[i..];
+    Some(&rest[..rest.find('"')?])
+}
+
+/// The value of `"key":123` in Kepyur's flat status JSON (its first occurrence).
+fn json_field_u64(json: &str, key: &str) -> Option<u64> {
+    let pat = format!("\"{key}\":");
+    let i = json.find(&pat)? + pat.len();
+    let digits: &str = &json[i..][..json[i..]
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(json.len() - i)];
+    digits.parse().ok()
 }
 
 /// Owned pointer to the bridge object. Only touched under `SdrSession::raw`.
@@ -151,6 +239,7 @@ pub struct SdrSession {
     /// Presenter `taken` count when this session started.
     taken_at_start: u64,
     keep_last: bool,
+    health: Mutex<Health>,
 }
 
 // cb_user is only an owned reference count, never dereferenced here.
@@ -185,11 +274,11 @@ impl SdrSession {
         opts: SdrOptions,
         action: StartAction,
     ) -> Result<SdrSession, String> {
-        if adapter_busy() {
-            return Err(
-                "The USB adapter is still closing from the last session. Try again in a few seconds.".into(),
-            );
-        }
+        // The last session may still be closing the adapter (on its reaper): this one opens it only after that.
+        let closing = REAPER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         presenter.clear();
         let taken_at_start = presenter.counters().taken;
         let inner = Arc::new(Inner {
@@ -218,7 +307,12 @@ impl SdrSession {
             let inner = inner.clone();
             std::thread::Builder::new()
                 .name("fpv-sdr-open".into())
-                .spawn(move || open_and_run(&raw, &phase, &inner, opts, action))
+                .spawn(move || {
+                    if let Some(h) = closing {
+                        let _ = h.join();
+                    }
+                    open_and_run(&raw, &phase, &inner, opts, action)
+                })
                 .map_err(|e| e.to_string())?
         };
         Ok(SdrSession {
@@ -232,6 +326,7 @@ impl SdrSession {
                 RateWindow::new(Duration::from_secs(1)),
             )),
             taken_at_start,
+            health: Mutex::new(Health::new()),
             keep_last: opts.keep_last_frame,
         })
     }
@@ -320,6 +415,29 @@ impl SdrSession {
                 _ => "null".to_string(),
             }
         };
+        let phase = match phase {
+            Phase::Ready if radio != "null" => {
+                let lost = self
+                    .health
+                    .lock()
+                    .unwrap()
+                    .check(&radio, Instant::now(), || unsafe {
+                        // SAFETY: plain libusb enumeration in the bridge, no handle involved.
+                        fpv_sdr_adapter_present() != 0
+                    });
+                match lost {
+                    Some(msg) => {
+                        let mut p = self.phase.lock().unwrap();
+                        if *p == Phase::Ready {
+                            *p = Phase::Error(msg.into());
+                        }
+                        p.clone()
+                    }
+                    None => Phase::Ready,
+                }
+            }
+            p => p,
+        };
         let ld = Ordering::Relaxed;
         let elapsed = self.inner.started.elapsed();
         let last = self.inner.last_frame_ns.load(ld);
@@ -361,8 +479,7 @@ impl SdrSession {
         )
     }
 
-    /// Stop decoding and release the adapter. Never blocks on the 5 s open:
-    /// if the adapter is still opening, the helper thread cleans up.
+    /// Stop decoding and release the adapter. Never blocks: a helper thread closes it (see `wait_closed`).
     pub fn stop(mut self) {
         self.shutdown();
     }
@@ -370,36 +487,33 @@ impl SdrSession {
     fn shutdown(&mut self) {
         self.inner.stopping.store(true, Ordering::SeqCst);
         *self.phase.lock().unwrap() = Phase::Stopped;
-        let opener_done = self.opener.as_ref().is_none_or(|h| h.is_finished());
-        if opener_done {
-            if let Some(h) = self.opener.take() {
+        // Closing joins Kepyur's threads and talks to the chip; it can wait on an open (about 5 s) or on Kepyur's
+        // own reopen of a jammed stream. Never on the caller's (UI) thread: a reaper does it. A new session's
+        // opener waits for the reaper before it opens the adapter.
+        let opener = self.opener.take();
+        let raw = self.raw.clone();
+        let cb_user = std::mem::replace(&mut self.cb_user, std::ptr::null()) as usize;
+        let mut slot = REAPER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let previous = slot.take();
+        *slot = Some(std::thread::spawn(move || {
+            if let Some(p) = previous {
+                let _ = p.join();
+            }
+            if let Some(h) = opener {
                 let _ = h.join();
             }
-            if let Some(h) = self.raw.lock().unwrap().take() {
+            if let Some(h) = raw.lock().unwrap().take() {
                 // SAFETY: last owner; joins Kepyur's threads, no callback after.
                 unsafe { fpv_sdr_free(h.0.as_ptr()) };
             }
-            if !self.cb_user.is_null() {
-                // SAFETY: balances Arc::into_raw in start(); bridge is gone.
-                unsafe { drop(Arc::from_raw(self.cb_user)) };
-                self.cb_user = std::ptr::null();
-            }
-        } else if let Some(h) = self.opener.take() {
-            // Opening is still blocking in the bridge. Hand the cleanup to a
-            // reaper that waits for it, so the UI thread never waits 5 s.
-            let raw = self.raw.clone();
-            let cb_user = std::mem::replace(&mut self.cb_user, std::ptr::null()) as usize;
-            let reaper = std::thread::spawn(move || {
-                let _ = h.join();
-                if let Some(h) = raw.lock().unwrap().take() {
-                    unsafe { fpv_sdr_free(h.0.as_ptr()) };
-                }
+            if cb_user != 0 {
+                // SAFETY: balances Arc::into_raw in start(); the bridge is gone.
                 unsafe { drop(Arc::from_raw(cb_user as *const Inner)) };
-            });
-            *REAPER
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(reaper);
-        }
+            }
+        }));
+        drop(slot);
         self.inner.presenter.clear();
     }
 }
@@ -434,6 +548,14 @@ fn open_and_run(
             .to_string_lossy()
             .into_owned();
         *phase.lock().unwrap() = Phase::Error(friendly_open_error(&msg));
+        return;
+    }
+    // At USB 2 the adapter streams at most 5 MS/s: analog needs 20, HDZero 40. Watching would only fault and
+    // reopen in a loop, so close it and say what to do (as Kepyur's own app does).
+    // SAFETY: open succeeded; the handle stays valid until shutdown() after this thread ends.
+    if unsafe { fpv_sdr_is_usb3(ptr) } == 0 {
+        unsafe { fpv_sdr_close(ptr) };
+        *phase.lock().unwrap() = Phase::Error(ON_USB2.into());
         return;
     }
     unsafe {
@@ -481,6 +603,80 @@ fn json_str(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn radio(mode: &str, banks: u64) -> String {
+        format!("{{\"open\":true,\"mode\":\"{mode}\",\"freq_hz\":5.917e+09,\"banks\":{banks},\"dropped\":0}}")
+    }
+
+    #[test]
+    fn json_fields() {
+        let r = radio("watch", 1234);
+        assert_eq!(json_field_str(&r, "mode"), Some("watch"));
+        assert_eq!(json_field_u64(&r, "banks"), Some(1234));
+        assert_eq!(json_field_u64(&r, "missing"), None);
+        assert_eq!(json_field_u64("{\"banks\":7}", "banks"), Some(7));
+    }
+
+    #[test]
+    fn health_flags_an_unplugged_adapter() {
+        let t0 = Instant::now();
+        let mut h = Health::new();
+        assert_eq!(
+            h.check(&radio("watch", 10), t0, || panic!("not asked while moving")),
+            None
+        );
+        let at = |ms| t0 + Duration::from_millis(ms);
+        assert_eq!(
+            h.check(&radio("watch", 10), at(1000), || panic!(
+                "not asked before 1.5 s"
+            )),
+            None
+        );
+        assert_eq!(
+            h.check(&radio("watch", 10), at(1600), || false),
+            Some(UNPLUGGED)
+        );
+    }
+
+    #[test]
+    fn health_leaves_short_stalls_to_kepyur_and_gives_up_after_20_s() {
+        let t0 = Instant::now();
+        let at = |ms| t0 + Duration::from_millis(ms);
+        let mut h = Health::new();
+        h.check(&radio("scan", 5), t0, || true);
+        let mut asked = 0;
+        assert_eq!(
+            h.check(&radio("scan", 5), at(1600), || {
+                asked += 1;
+                true
+            }),
+            None
+        );
+        assert_eq!(
+            h.check(&radio("scan", 5), at(1900), || {
+                asked += 1;
+                true
+            }),
+            None
+        );
+        assert_eq!(asked, 1, "presence is asked at most once a second");
+        // blocks moving again resets the clock
+        assert_eq!(h.check(&radio("scan", 6), at(5000), || true), None);
+        assert_eq!(h.check(&radio("scan", 6), at(24000), || true), None);
+        assert_eq!(
+            h.check(&radio("scan", 6), at(25100), || true),
+            Some(STOPPED_RECEIVING)
+        );
+    }
+
+    #[test]
+    fn health_ignores_an_idle_radio() {
+        let t0 = Instant::now();
+        let mut h = Health::new();
+        h.check(&radio("idle", 3), t0, || false);
+        let later = t0 + Duration::from_secs(60);
+        assert_eq!(h.check(&radio("idle", 3), later, || false), None);
+    }
 
     #[test]
     fn friendly_errors() {

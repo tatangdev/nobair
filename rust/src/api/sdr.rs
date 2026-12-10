@@ -96,6 +96,12 @@ pub fn stop() {
     }
 }
 
+/// Stop, then wait up to `timeout` for the adapter to be closed (app exit). True if it was.
+pub fn stop_and_wait(timeout: std::time::Duration) -> bool {
+    stop();
+    crate::sdr::wait_closed(timeout)
+}
+
 fn with<T>(f: impl FnOnce(&SdrSession) -> Result<T, String>) -> Result<T, String> {
     match SESSION
         .lock()

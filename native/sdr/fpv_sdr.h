@@ -34,6 +34,10 @@ void fpv_sdr_free(FpvSdr *s);
 int32_t fpv_sdr_open(FpvSdr *s, char *err, size_t err_len);
 void fpv_sdr_close(FpvSdr *s);
 int32_t fpv_sdr_is_open(FpvSdr *s);
+// 1 if the open adapter streams over USB 3 (analog and HDZero need it), else 0.
+int32_t fpv_sdr_is_usb3(FpvSdr *s);
+// 1 if a supported adapter is on the USB bus (open or not), else 0. Enumerates only; never opens it.
+int32_t fpv_sdr_adapter_present(void);
 
 /* systems: FPV_SDR_SCAN_*; prefer_hz 0 = keep watching the current one. */
 void fpv_sdr_scan(FpvSdr *s, int32_t systems, double prefer_hz, int32_t prefer_kind);
