@@ -1,5 +1,7 @@
 # ADR-0003: Analog / HDZero receiver via Kepyur
 
+> **Update 2026-12-10 (user decision): HDZero removed.** There is no HDZero hardware to test it with. Nobair builds Kepyur analog-only, with Kepyur's own switch `KP_HDZ=0` (`native/radio/radio.h`): `native/dsp/hdz` and `watch_hdz.cpp` are not compiled, and the bridge, the C ABI and the app have no HDZero scan, watch, format or UI. Kepyur stays unmodified. The HDZero notes below are history.
+
 - Status: **Accepted, implemented; not yet validated on hardware** (2026-12-08). Built and tested assuming a TP-Link Archer T4U **v3** (RTL8812BU, USB `2357:0115`); the adapter arrives later.
 - Licence: allowed by the project licence (GPL-2.0-or-later). Licence details per component: [third-party-licenses.md](../third-party-licenses.md).
 - Supersedes the earlier project rule "one repo, no submodules" (Phase 2A `CLAUDE.md`). Upstream receiver code is now allowed only as pinned, unmodified submodules.

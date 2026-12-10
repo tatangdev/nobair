@@ -8,9 +8,9 @@ It brings existing FPV receiver technologies into one desktop app, with a focus 
 
 ## What it does
 
-- Shows up to two live feeds at once: one **DJI** feed and one **analog or HDZero** feed, side by side, single, or picture-in-picture.
+- Shows up to two live feeds at once: one **DJI** feed and one **analog** feed, side by side, single, or picture-in-picture.
 - **DJI:** receives the raw H.264 stream that [Cosmostreamer](https://cosmostreamer.com/) on a Raspberry Pi sends over the network from DJI goggles, and decodes it with FFmpeg and Apple VideoToolbox (hardware decoding).
-- **Analog and HDZero:** uses [Kepyur](https://github.com/gilankpam/kepyur) to receive 5.8 GHz video with a supported USB Wi-Fi adapter working as a software-defined radio. Includes Kepyur's channel scan, manual tuning and link readout.
+- **Analog:** uses [Kepyur](https://github.com/gilankpam/kepyur) to receive 5.8 GHz analog video with a supported USB Wi-Fi adapter working as a software-defined radio. Includes Kepyur's channel scan and manual tuning. Kepyur also receives HDZero; Nobair leaves that part out, because it has not been tested here.
 - Shows signal loss clearly. A kept last frame is dimmed and labelled, never shown as live. Playback resumes by itself when the signal returns.
 - No accounts, no cloud, no telemetry.
 
@@ -18,7 +18,7 @@ It brings existing FPV receiver technologies into one desktop app, with a focus 
 
 Nobair did not invent the video links, the radio or the decoders it uses. Those come from other projects, credited in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md):
 
-- **Kepyur** (by Gilang) provides the whole analog and HDZero receiver: scanning, demodulation and decoding. It builds on **wifi-sdr** and **devourer**.
+- **Kepyur** (by Gilang) provides the whole analog receiver: scanning, demodulation and decoding. It builds on **wifi-sdr** and **devourer**.
 - **Cosmostreamer** gets the DJI video out of the goggles and onto the network. It runs on the user's Raspberry Pi; Nobair contains none of its code.
 - **FFmpeg** parses and decodes H.264.
 
@@ -35,8 +35,8 @@ Nobair's own work is the integration:
 |---|---|
 | DJI through Cosmostreamer (raw UDP H.264) | **Hardware validated** on macOS: live playback, hardware decoding, recovery after interruptions, 15 min fullscreen run |
 | Analog reception through Kepyur | **First hardware test passed** (2026-12-10): Archer T4U v3, one PAL transmitter, locked at 50 fps |
-| HDZero reception through Kepyur | Implemented, **awaiting hardware validation** |
-| DJI and analog/HDZero at the same time | Implemented, **awaiting hardware validation** (each source tested alone) |
+| HDZero | **Not included** (removed 2026-12-10: no hardware to test it) |
+| DJI and analog at the same time | Implemented, **awaiting hardware validation** (each source tested alone) |
 | macOS on Apple Silicon | Supported (development builds only, see Limitations) |
 | macOS on Intel | Not supported yet |
 | Windows | Planned |
@@ -53,7 +53,7 @@ These are single-session numbers, not guarantees. Details and methods: [docs/arc
 
 - **Development builds only.** The app links Homebrew's FFmpeg, which is a GPL-3.0 build, and Homebrew libusb, both by absolute path. These builds only run on a Mac with the same Homebrew packages and **must not be redistributed**. A redistributable build needs a minimal LGPL FFmpeg and libusb bundled inside the app, and a licence review of the Realtek firmware that the analog receiver includes. None of that is done yet ([docs/third-party-licenses.md](docs/third-party-licenses.md)).
 - Apple Silicon only (arm64).
-- The analog receiver has had one short hardware test (Archer T4U v3, one transmitter). HDZero has not been tested on hardware. Only the TP-Link Archer T4U v3 (RTL8812BU) has been tried.
+- The analog receiver has had one short hardware test (Archer T4U v3, one transmitter). No HDZero. Only the TP-Link Archer T4U v3 (RTL8812BU) has been tried.
 - Analog video shimmers up and down by one line (each interlaced field is shown line-doubled, as in Kepyur). Most visible at the top edge.
 - DJI support depends on Cosmostreamer. Direct USB from DJI goggles did not work ([docs/research/phase1-conclusion.md](docs/research/phase1-conclusion.md)).
 - DJI colours are converted with the BT.601 matrix, but the stream is BT.709 (a Flutter limitation), so saturated colours shift slightly. A fix is prototyped but not yet tested on hardware.
@@ -63,7 +63,7 @@ These are single-session numbers, not guarantees. Details and methods: [docs/arc
 **You need:**
 - Flutter 3.41+, Rust (rustup), Xcode and CocoaPods.
 - Homebrew `ffmpeg` (development only).
-- For the analog/HDZero receiver, also:
+- For the analog receiver, also:
   - Homebrew `libusb cmake ninja pkgconf mipsel-linux-gnu-binutils`;
   - the Kepyur submodules:
 
@@ -123,7 +123,7 @@ ffmpeg -re -f lavfi -i testsrc2=size=1920x1080:rate=60 -c:v libx264 -preset ultr
 ## Acknowledgements
 
 Nobair stands on the work of other people:
-- **[Kepyur](https://github.com/gilankpam/kepyur)** by Gilang and contributors, for the analog and HDZero receiver.
+- **[Kepyur](https://github.com/gilankpam/kepyur)** by Gilang and contributors, for the analog receiver.
 - **[wifi-sdr](https://github.com/snokvist/wifi-sdr)** by snokvist and contributors, for turning Wi-Fi adapters into software-defined radios.
 - **[devourer](https://github.com/OpenIPC/devourer)** by the OpenIPC contributors (built from snokvist's fork), for the userspace Realtek Wi-Fi driver.
 - **[Cosmostreamer](https://cosmostreamer.com/)**, for streaming DJI goggles video over the network.
@@ -149,6 +149,6 @@ Test results in this repository say whether they were measured, observed by eye,
 
 Nobair's own code is licensed under **GPL-2.0-or-later** ([LICENSE](LICENSE)).
 
-Builds that include the analog/HDZero receiver combine it with GPL-2.0-only code (wifi-sdr, and Realtek code in devourer). Such builds as a whole can only be distributed under GPL-2.0. If you share a build, you must also share the matching source code.
+Builds that include the analog receiver combine it with GPL-2.0-only code (wifi-sdr, and Realtek code in devourer). Such builds as a whole can only be distributed under GPL-2.0. If you share a build, you must also share the matching source code.
 
 Third-party components keep their own licences: [docs/third-party-licenses.md](docs/third-party-licenses.md).

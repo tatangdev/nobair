@@ -1,6 +1,6 @@
 # Nobair architecture
 
-Flutter UI + Rust core. Two sources at most: DJI through Cosmostreamer (FFmpeg/VideoToolbox) and analog/HDZero through Kepyur. macOS (Apple Silicon) first; Windows is planned.
+Flutter UI + Rust core. Two sources at most: DJI through Cosmostreamer (FFmpeg/VideoToolbox) and analog through Kepyur (built without HDZero). macOS (Apple Silicon) first; Windows is planned.
 
 ```text
 Flutter app (apps/spectator)               Riverpod state, SharedPreferences
@@ -35,11 +35,11 @@ Rust core (rust/)  api::receiver  ── Session ── net thread (UDP)
 - `interrupted`: data stopped, so signal lost.
 - `error`.
 
-**Two sources, two presenters.** The DJI session publishes decoded NV12 buffers into presenter slot 0. The analog/HDZero session (`rust/src/sdr`, Kepyur through `native/sdr`) publishes BGRA buffers into slot 1, skipping the H.264 decoder. Both can run at the same time, each with its own threads and Flutter texture. No modules exist for other receivers.
+**Two sources, two presenters.** The DJI session publishes decoded NV12 buffers into presenter slot 0. The analog session (`rust/src/sdr`, Kepyur through `native/sdr`) publishes BGRA buffers into slot 1, skipping the H.264 decoder. Both can run at the same time, each with its own threads and Flutter texture. No modules exist for other receivers.
 
 | Path | Contents |
 |---|---|
-| `rust/src/sdr/`, `rust/src/api/sdr.rs` | Analog/HDZero session: open on a helper thread, status, stop/reaper |
+| `rust/src/sdr/`, `rust/src/api/sdr.rs` | Analog session: open on a helper thread, status, stop/reaper |
 | `native/sdr/` | CMake wrapper that builds Kepyur unmodified for macOS, compat shims, C bridge `fpv_sdr_*` |
 | `third_party/kepyur/` | Pinned upstream submodule (see `ACKNOWLEDGMENTS.md`) |
 
@@ -47,7 +47,7 @@ Rust core (rust/)  api::receiver  ── Session ── net thread (UDP)
 
 - [ADR-0001](adr-0001-media-pipeline.md): media pipeline (FFmpeg + VideoToolbox, Rust-owned UDP; media_kit and the custom parser rejected).
 - [ADR-0002](adr-0002-flutter-rust-boundary.md): C ABI over dart:ffi instead of flutter_rust_bridge.
-- [ADR-0003](adr-0003-analog-hdzero-receiver.md): analog / HDZero receiver via Kepyur (submodule, macOS build wrapper, C bridge).
+- [ADR-0003](adr-0003-analog-hdzero-receiver.md): analog receiver via Kepyur (submodule, macOS build wrapper, C bridge; HDZero removed 2026-12-10).
 - [packaging.md](packaging.md): dependencies, FFmpeg licensing, bundling plan.
-- [hardware-validation.md](hardware-validation.md): real-hardware results. DJI/Cosmostreamer validated 2026-12-08; analog/HDZero not yet tested.
+- [hardware-validation.md](hardware-validation.md): real-hardware results. DJI/Cosmostreamer validated 2026-12-08; analog first run 2026-12-10.
 - [../third-party-licenses.md](../third-party-licenses.md): licence inventory and redistribution blockers.

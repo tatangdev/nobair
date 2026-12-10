@@ -7,7 +7,7 @@ Checked 2026-12-08 against the local repository, the pinned submodules, `pubspec
 ## Summary
 
 - **Nobair's own code** is GPL-2.0-or-later. Every tracked source file carries an SPDX header.
-- **A build with the analog/HDZero receiver is a combined work under GPL-2.0-only.** That comes from wifi-sdr's GPL-2.0-only file headers and Realtek's "version 2" headers in devourer.
+- **A build with the analog receiver is a combined work under GPL-2.0-only.** That comes from wifi-sdr's GPL-2.0-only file headers and Realtek's "version 2" headers in devourer.
 - **Today's development builds must not be redistributed.** They link Homebrew FFmpeg, which is GPL-3.0-or-later and incompatible with GPL-2.0-only, by absolute `/opt/homebrew` paths, and they don't bundle libusb.
 - **No release has been made, and none should be made** until the blockers below are resolved.
 
@@ -16,7 +16,7 @@ Checked 2026-12-08 against the local repository, the pinned submodules, `pubspec
 | Component | Upstream and pin | Licence (as stated upstream) | Used for | Modified | Integration | Status |
 |---|---|---|---|---|---|---|
 | Nobair | this repo | GPL-2.0-or-later (`LICENSE`, SPDX headers) | everything else | n/a | n/a | OK |
-| Kepyur | github.com/gilankpam/kepyur @ `bd401c4e` (tip of `main` when pinned) | GPL v2 text in `LICENSE`; README "GPL-2.0". The compiled files have no headers and no version qualifier (**review**) | analog/HDZero receiver: `native/dsp`, `native/dsp/hdz`, `native/radio` (4 files) | No | Submodule, static libraries via `native/sdr/CMakeLists.txt` | Notices to ship |
+| Kepyur | github.com/gilankpam/kepyur @ `bd401c4e` (tip of `main` when pinned) | GPL v2 text in `LICENSE`; README "GPL-2.0". The compiled files have no headers and no version qualifier (**review**) | analog receiver: `native/dsp`, `native/radio` (3 files; `native/dsp/hdz` and `watch_hdz.cpp` not built since 2026-12-10, `KP_HDZ=0`) | No | Submodule, static libraries via `native/sdr/CMakeLists.txt` | Notices to ship |
 | wifi-sdr | github.com/gilankpam/wifi-sdr @ `7619defc` (branch `kepyur-base`). A fork of github.com/snokvist/wifi-sdr | `SPDX-License-Identifier: GPL-2.0-only` in every compiled file; README "GPL-2.0-only". **The repo has no LICENSE file** (**review**) | IQ capture core `wsdrcore`, plus on-chip MIPS programs assembled at build time | No | Kepyur's submodule, static | Notices to ship |
 | devourer | github.com/snokvist/devourer @ `80f0284f` (branch `pr/band-change-antenna`). A fork of github.com/OpenIPC/devourer; it has diverged from OpenIPC `master` | GPL v2 text; README "GPL-2.0". Realtek headers say "version 2 of the GNU GPL". `src/Radiotap.c` is dual GPL-2 / BSD | Realtek USB Wi-Fi driver in userspace (only the 8822B/C/E code is compiled) | No | wifi-sdr's submodule, static | Notices to ship |
 | Realtek firmware and PHY tables (inside devourer) | 8822B, 8822C, 8822E. Details: [firmware-inventory.md](firmware-inventory.md) | No header in our copy. The 8822B blob is byte-identical to linux-firmware `rtw88/rtw8822b_fw.bin` (Realtek redistribution licence); 8822C/E have no identical linux-firmware file | adapter firmware (only 8822B is needed for the T4U v3) | No | Compiled in as data arrays | **Blocker (review)** |
@@ -69,7 +69,7 @@ No binary is distributed yet. The two build types have different requirements.
   Signing and notarisation come later.
 - **Apache-2.0 in this build:** all GPL code in it is "or later", so the combined binary could be offered under **GPL-3.0**, which the FSF and Apache both describe as compatible with Apache-2.0. Recipients would then lose the GPLv2 option for that binary. This needs to be confirmed by review.
 
-### Full build (with the analog/HDZero receiver)
+### Full build (with the analog receiver)
 
 Everything above, plus:
 1. **Realtek firmware** ([firmware-inventory.md](firmware-inventory.md)):

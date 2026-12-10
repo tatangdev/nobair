@@ -4,15 +4,15 @@ Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtK
 
 ## Decisions (user, 2026-12-08)
 
-- **Two feeds at most:** 1 DJI (Cosmostreamer raw UDP H.264) and 1 analog/HDZero (USB SDR adapter).
+- **Two feeds at most:** 1 DJI (Cosmostreamer raw UDP H.264) and 1 analog (USB SDR adapter). HDZero removed 2026-12-10.
 - **Side by side is the default** whenever both sources run. Single and picture-in-picture are one click away.
-- **Kepyur feature parity** for the analog/HDZero receiver (https://github.com/gilankpam/kepyur):
-  - one scan for analog and HDZero, with a live found-channel list, "Last used" and Stop;
+- **Kepyur feature parity** for the analog receiver (https://github.com/gilankpam/kepyur):
+  - one analog scan, with a live found-channel list, "Last used" and Stop;
   - tune manually with an R/F/E/B/A × 1–8 grid, a video-system switch and recent channels;
   - an on-video link readout: channel, frequency, signal per antenna, fps and latency;
   - hazard stripes when the signal fades;
   - the last frame kept dimmed after a loss.
-  - Settings: colour filter, diversity (Combine/Best) and HDZero format, with costly options marked "More CPU".
+  - Settings: colour filter and diversity (Combine/Best), with costly options marked "More CPU".
   - Keys: C, S, F and Esc.
 - **Signal loss:** the default is to keep the last frame dimmed, with the time since the loss. A setting switches to hiding the video. A held frame is never labelled live.
 
@@ -24,7 +24,7 @@ Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtK
   - raised plus a 1 px border for cards, cells and inputs.
 - **Accent:** one sky-blue accent (`color/accent/*`) for every selection, primary action, toggle, progress and focus.
 - **Status colours:** green, amber and red mean status only.
-- **Sources:** told apart by icon and label, not colour. HDZero keeps its purple system badge.
+- **Sources:** told apart by icon and label, not colour.
 - **Typography:** Inter for interface text; JetBrains Mono (`Mono/*` text styles) for data such as channels, frequencies, fps, dBm, ports and diagnostics.
 - **Segmented controls:** all built from one `SegmentItem` component, with a dark track and a light selected segment.
 - **Buttons:**
@@ -75,12 +75,12 @@ Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is giti
 | 09  | Channels while scanning                                                                             |
 | 10  | Tune manually                                                                                       |
 | 11  | Analog signal fading                                                                                |
-| 12  | Settings, Analog / HDZero                                                                           |
+| 12  | Settings, Analog                                                                                    |
 
 ## Open items
 
 - **Licensing:** Kepyur is GPL-2.0 and builds on wifi-sdr (GPL-2.0-only). Reusing its receiver code would make distributions of FPV Spectator GPL-2.0 bound. The user must decide this before integration.
-- **Adapter:** verify the Archer T4U revision (Kepyur tested v3, USB `2357:0115`) and the USB 3 throughput on the Mac. HDZero needs 40 MS/s.
+- **Adapter:** verify the Archer T4U revision (Kepyur tested v3, USB `2357:0115`) and the USB 3 throughput on the Mac.
 - **CPU budget:** measure with DJI decode and the SDR DSP running at the same time.
 - **Fonts:** the mockups use Inter, because Figma here cannot edit SF Pro component text. The app uses the system font.
 - **Existing app:** the Space shortcut bug must be fixed during implementation.

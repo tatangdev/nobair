@@ -17,7 +17,7 @@ Status 2026-12-08. **Project licence: GPL-2.0-or-later** for our code (user deci
 
 **Dart packages** (direct): `flutter_riverpod` ^3.3.2 and `shared_preferences` ^2.5.6; dev: `flutter_lints`. Transitive versions are pinned in `apps/spectator/pubspec.lock`.
 
-**Analog / HDZero build tools** (build-time only, nothing ships):
+**Analog receiver build tools** (build-time only, nothing ships):
 - cmake, ninja, pkgconf, xxd;
 - `mipsel-linux-gnu-binutils`, which assembles wifi-sdr's on-chip program.
 

@@ -15,9 +15,9 @@ Priorities, in order:
 7. Extensible to other receiver types.
 8. A clean, consistent UX.
 
-Up to two feeds at once (user decision, 2026-12-08): at most **1 DJI** (Cosmostreamer) **and 1 analog/HDZero** (USB SDR adapter), shown side by side (default), single or picture-in-picture. No other multiview.
+Up to two feeds at once (user decision, 2026-12-08): at most **1 DJI** (Cosmostreamer) **and 1 analog** (USB SDR adapter), shown side by side (default), single or picture-in-picture. No other multiview.
 
-The analog/HDZero receiver should reach feature parity with Kepyur (https://github.com/gilankpam/kepyur, GPL-2.0): scan, tune manually, link readout, fading stripes, last frame kept dimmed on loss, colour filter, diversity, HDZero format. The project licence (below) allows reusing Kepyur/wifi-sdr code: keep their copyright notices and attribution, and record what was reused and from which commit.
+The analog receiver should reach feature parity with Kepyur's analog side (https://github.com/gilankpam/kepyur, GPL-2.0): scan, tune manually, fading stripes, last frame kept dimmed on loss, colour filter, diversity. **No HDZero** (user decision, 2026-12-10: no hardware to test it): Kepyur is built analog-only (`KP_HDZ=0`), and the app has no HDZero UI. Don't add it back without the user. The project licence (below) allows reusing Kepyur/wifi-sdr code: keep their copyright notices and attribution, and record what was reused and from which commit.
 
 UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWpPnKKJVVQyHgtKI3fx), summary in `docs/design/ux-notes.md`.
 
@@ -41,7 +41,7 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 ## Current status (macOS MVP)
 
 - **DJI via Cosmostreamer:** hardware validated 2026-12-08 (`docs/architecture/hardware-validation.md`).
-- **Two-source app + analog/HDZero receiver (Kepyur):** implemented 2026-12-08. **Analog: first hardware test passed 2026-12-10** (T4U v3, one PAL transmitter, about 3.5 min locked, `docs/architecture/hardware-validation.md`). **HDZero and DJI + analog together: not tested on hardware.** Don't claim more than that evidence.
+- **Two-source app + analog receiver (Kepyur):** implemented 2026-12-08. **Analog: first hardware test passed 2026-12-10** (T4U v3, one PAL transmitter, about 3.5 min locked, `docs/architecture/hardware-validation.md`). **DJI + analog together: not tested on hardware.** HDZero removed 2026-12-10. Don't claim more than that evidence.
 - The bridge switches the adapter to USB 3 before opening (it enumerates at USB 2, which is capped at 5 MS/s).
 - Feature status for the public is the table in `README.md`. Keep it in sync with the evidence.
 - Do not begin Windows, Linux, mobile or other receivers without the user.
@@ -51,7 +51,7 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 **Out of scope now:**
 
 - direct DJI USB, firmware mods, USB gadget bridge;
-- new receiver types beyond DJI/Cosmostreamer and Kepyur analog/HDZero; Goggles 3;
+- new receiver types beyond DJI/Cosmostreamer and Kepyur analog (HDZero included); Goggles 3;
 - Windows/Linux/mobile implementations;
 - more than the two feeds above, RTSP, recording, OBS, virtual camera, retransmission, audio, H.265 (unless the verified stream needs it);
 - cloud, accounts, backend, database, telemetry;
@@ -62,7 +62,7 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 
 - **App:** Flutter + Dart (`apps/spectator`), Riverpod for state, SharedPreferences for settings, no router. A minimal dark UI where video is the focus.
 - **Core:** Rust (`rust/`, crate `fpv_core`) owns both sources' lifecycles, UDP acquisition, sessions, diagnostics and one latest-frame presenter per source. It uses std threads (no Tokio needed so far) and has zero crate dependencies.
-- **Analog / HDZero** (ADR-0003): Kepyur's receiver, unmodified, from the pinned submodule `third_party/kepyur`. It is built by `native/sdr/` (CMake: macOS compat shims plus the C bridge `fpv_sdr_*`) through the Cargo feature `sdr`. It outputs IOSurface BGRA buffers into presenter slot 1.
+- **Analog** (ADR-0003): Kepyur's receiver, unmodified, from the pinned submodule `third_party/kepyur`, built analog-only (`KP_HDZ=0`, no HDZero decoder). It is built by `native/sdr/` (CMake: macOS compat shims plus the C bridge `fpv_sdr_*`) through the Cargo feature `sdr`. It outputs IOSurface BGRA buffers into presenter slot 1.
 - **Media** (ADR-0001): FFmpeg libavcodec (H.264 parser + decoder) with the VideoToolbox hwaccel, behind one C shim (`rust/native/fpv_decoder.c`). Don't write a custom H.264 parser or decoder without measured need.
 - **Bridge** (ADR-0002): a narrow C ABI (`rust/src/ffi.rs`, `rust/include/fpv_core.h`) used by Dart `@Native` bindings (control plane, 4 Hz status JSON) and the Swift `FlutterTexture` (hot path). flutter_rust_bridge was evaluated and not adopted for now.
 - **Hot path:** decoded IOSurface-backed CVPixelBuffers go Rust → Swift texture → Flutter engine with no CPU copy. **Never** send decoded frames through Dart, Riverpod or bridge calls. Don't update widgets at frame rate. Keep decoding off the UI and raster threads.
@@ -74,7 +74,7 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
   - Never present a frozen frame as live.
   - A bound UDP socket is "waiting", not "connected".
 - **Platform code** is isolated: macOS in `apps/spectator/macos/Runner`. Windows will need D3D11 decode plus a BGRA shared-texture conversion (Phase 3).
-- **Receivers publish platform buffers into a presenter slot** (DJI: decoded NV12, slot 0; analog/HDZero: BGRA from Kepyur, slot 1). Create no modules for other receivers until they are implemented.
+- **Receivers publish platform buffers into a presenter slot** (DJI: decoded NV12, slot 0; analog: BGRA from Kepyur, slot 1). Create no modules for other receivers until they are implemented.
 
 ## Repository layout
 
@@ -83,7 +83,7 @@ CLAUDE.md, README.md, ACKNOWLEDGMENTS.md, LICENSE
 apps/spectator/          Flutter app (lib/, test/, macos/)
 rust/                    fpv_core: src/{api,config,diagnostics,ffi,receivers,sdr,session,video}, native/, include/, tests/
 native/sdr/              Kepyur build wrapper for macOS + C bridge (fpv_sdr)
-third_party/kepyur/      pinned submodule (GPL-2.0): analog/HDZero receiver, wifi-sdr, devourer
+third_party/kepyur/      pinned submodule (GPL-2.0): analog receiver (HDZero part not built), wifi-sdr, devourer
 docs/architecture/       ADRs, packaging, hardware validation
 docs/third-party-licenses.md   licence inventory + redistribution blockers
 docs/upstream-contributions.md possible upstream patches (none sent)

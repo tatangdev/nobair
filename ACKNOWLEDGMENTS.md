@@ -10,9 +10,9 @@ Licence details, pinned revisions and redistribution notes are in [docs/third-pa
 
 - **What it is:** an analog and HDZero FPV video receiver that uses a cheap USB Wi-Fi adapter (RTL8812BU) as a software-defined radio.
 - **Credit:** Gilang ([gilankpam](https://github.com/gilankpam)) and contributors. https://github.com/gilankpam/kepyur
-- **What it does for Nobair:** the whole analog and HDZero receiver:
+- **What it does for Nobair:** the whole analog receiver (Nobair builds it without its HDZero part):
   - opening and running the adapter, scanning the bands, tuning;
-  - analog NTSC/PAL decoding and HDZero decoding;
+  - analog NTSC/PAL decoding;
   - diversity, the colour filter, and the status and link readout.
 
   Nobair's channel list, manual tuning and readout follow Kepyur's design.
@@ -61,7 +61,7 @@ Licence details, pinned revisions and redistribution notes are in [docs/third-pa
 
 ## Libraries and frameworks
 
-- **libusb:** USB access for the analog/HDZero receiver. https://libusb.info/ (LGPL-2.1-or-later). Development builds link Homebrew's copy.
+- **libusb:** USB access for the analog receiver. https://libusb.info/ (LGPL-2.1-or-later). Development builds link Homebrew's copy.
 - **Flutter** and **Dart**: the app framework and language. https://flutter.dev/ (BSD-3-Clause). Flutter bundles its own licence notices for the engine and Dart packages. The **Material Icons** font (Google) ships with its own licence file in the Flutter SDK; it is not in Flutter's notices file.
 - **Riverpod** (`flutter_riverpod`, `riverpod`): app state. https://riverpod.dev/ (MIT), by Remi Rousselet and contributors.
 - **shared_preferences**: saved settings. Part of the Flutter packages (BSD-3-Clause).

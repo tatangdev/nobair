@@ -13,7 +13,7 @@
 | Space shortcut | **Fixed in code, not re-tested on hardware.** Widget test `Space toggles the main source even after clicking a button` | Check 12 |
 | Colour (BT.601 vs BT.709) | **Wrong in code** (Flutter applies BT.601 to a BT.709 stream). Correction measured on synthetic bars, off by default; hardware A/B pending | See "Colour" below |
 | Analog reception (Kepyur) | **Hardware validated (first run)**: Archer T4U v3, one PAL transmitter on R8, about 3.5 min locked at 50 fps over two runs, no lock losses | "Analog run 1" below |
-| HDZero reception (Kepyur) | **Not tested** (no HDZero transmitter). Adapter reaches the 40 MS/s it needs | "Analog run 1" below |
+| HDZero reception | **Removed 2026-12-10** (no hardware to test it; Kepyur built with `KP_HDZ=0`) | |
 | DJI + analog at the same time | **Not tested** on hardware (each tested alone) | |
 | Two-source UI, layouts, Channels/Tune | Synthetic tests only | `apps/spectator/test` |
 
@@ -46,7 +46,7 @@ Builds tested since run 2 (audit fixes, rebuild reduction, frame-notification co
 - devourer cannot create its lock file in `/tmp` from the sandboxed app ("USB adapter lock unavailable"). It relies on the USB interface claim instead; harmless with one app using the adapter.
 - Kepyur's thread priority requests are refused on macOS ("nice -10: refused"), as expected without root. No dropped banks or USB faults were logged in these short runs.
 - devourer warns that channel 181 is "outside the characterized range"; that concerns its TX tables, and reception at 5917 MHz worked.
-- Not covered yet: HDZero, DJI + analog together, weak signal and fading, diversity/comb settings, long runs, CPU use, latency. The 8822C/E firmware exclusion (docs/firmware-inventory.md) is still to evaluate.
+- Not covered yet: DJI + analog together, weak signal and fading, diversity/comb settings, long runs, CPU use, latency. The 8822C/E firmware exclusion (docs/firmware-inventory.md) is still to evaluate.
 - **Vertical shimmer [Q][M]:** the user saw the picture bounce by one line. Cause: Kepyur line-doubles each field onto the same rows. Measured (temporary edge log, 40 frames): every second field has a black first field line, so frame rows 0–1 flicker; bottom rows never black. `smooth_lines` (CPU about 76 % of a core during that run, no baseline) showed no visible change; a one-row crop fixed the bottom, not the top. Both reverted: known limitation (docs/upstream-contributions.md item 3).
 - `rust/src/sdr` tests `no_adapter_reports_error_and_stops_cleanly`, `stop_while_opening_does_not_block` and `rejects_out_of_band_watch` open a real adapter when one is plugged in. Run them with the adapter unplugged.
 
