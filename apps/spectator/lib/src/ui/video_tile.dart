@@ -20,6 +20,7 @@ class VideoTile extends ConsumerStatefulWidget {
     this.compact = false,
     this.onStart,
     this.onSwap,
+    this.swapTooltip = 'Swap feeds (X)',
     this.onFullScreen,
     this.onDiagnostics,
     this.diagnostics,
@@ -35,6 +36,7 @@ class VideoTile extends ConsumerStatefulWidget {
   final bool compact;
   final VoidCallback? onStart;
   final VoidCallback? onSwap;
+  final String swapTooltip;
 
   /// Show this feed alone, fullscreen (or, when [bare], back to the layout).
   final VoidCallback? onFullScreen;
@@ -208,7 +210,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                         const SizedBox(width: 6),
                         AppIconButton(
                           icon: Icons.swap_horiz,
-                          tooltip: 'Swap feeds (X)',
+                          tooltip: widget.swapTooltip,
                           style: IconButtonStyle.overlay,
                           onPressed: widget.onSwap,
                         ),

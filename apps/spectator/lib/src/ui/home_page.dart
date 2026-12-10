@@ -265,6 +265,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         }
       },
       onSwap: swappable ? () => ref.read(settingsProvider.notifier).swap() : null,
+      swapTooltip: spec.kind == LayoutKind.single
+          ? 'Show ${x.other == Source.dji ? 'DJI' : 'analog / HDZero'} (X)'
+          : 'Swap feeds (X)',
       // this feed alone, fullscreen (as F or a double-click); nothing to show while it is off
       onFullScreen: stateOf(x).running ? () => focus == x ? _exitFocus() : _enterFocus(x) : null,
       // nothing to diagnose on a card that is off
@@ -366,8 +369,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                               child: shown(x) || stateOf(x).running
                                   ? tile(
                                       x,
-                                      // PiP swaps by clicking the inset; Single has nothing beside it to swap with
-                                      swappable: spec.kind == LayoutKind.sideBySide,
+                                      // PiP swaps by clicking the inset; Single swaps to the other feed
+                                      swappable: spec.kind != LayoutKind.pip,
                                     )
                                   : const SizedBox.shrink(),
                             ),
@@ -436,6 +439,7 @@ class _TileHost extends ConsumerWidget {
     required this.compact,
     required this.onStart,
     required this.onSwap,
+    required this.swapTooltip,
     required this.onFullScreen,
     required this.onDiagnostics,
     required this.diagnostics,
@@ -449,6 +453,7 @@ class _TileHost extends ConsumerWidget {
   final bool compact;
   final VoidCallback onStart;
   final VoidCallback? onSwap;
+  final String swapTooltip;
   final VoidCallback? onFullScreen;
   final VoidCallback? onDiagnostics;
   final Widget? diagnostics;
@@ -464,6 +469,7 @@ class _TileHost extends ConsumerWidget {
     compact: compact,
     onStart: onStart,
     onSwap: onSwap,
+    swapTooltip: swapTooltip,
     onFullScreen: onFullScreen,
     onDiagnostics: onDiagnostics,
     diagnostics: diagnostics,

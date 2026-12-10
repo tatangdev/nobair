@@ -373,6 +373,25 @@ void main() {
       await stopAll(t, c);
     });
 
+    testWidgets('Single: the swap button shows the other feed', (t) async {
+      final c = await bothLive(t);
+      await c.read(settingsProvider.notifier).setLayout(LayoutMode.single);
+      await t.pump(const Duration(seconds: 1));
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(700, 450));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(c.read(settingsProvider).mainSource, Source.dji);
+      await t.tap(find.byTooltip('Show analog / HDZero (X)'));
+      await t.pump(const Duration(seconds: 1));
+      expect(c.read(settingsProvider).mainSource, Source.sdr);
+      await mouse.moveTo(const Offset(705, 455));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.byTooltip('Show DJI (X)'), findsOneWidget);
+      await stopAll(t, c);
+    });
+
     testWidgets('double-clicking a tile shows that feed alone', (t) async {
       final c = await bothLive(t);
       final tile = find.byKey(const ValueKey('tile-sdr'));
