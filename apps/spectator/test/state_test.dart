@@ -101,4 +101,72 @@ void main() {
     c.read(sdrProvider.notifier).stop();
     c.dispose();
   });
+
+  group('tuning grace', () {
+    late DateTime now;
+    Future<(ProviderContainer, FakeSdr)> setUpSdr(SdrStatus first) async {
+      now = DateTime(2026, 12, 10, 12);
+      final sdr = FakeSdr()..next = first;
+      final c = ProviderContainer(
+        overrides: [
+          ...await testOverrides(FakeBackend(), sdr: sdr),
+          sdrClockProvider.overrideWithValue(() => now),
+        ],
+      );
+      c.read(sdrProvider.notifier).start();
+      return (c, sdr);
+    }
+
+    test('a new channel is tuning until it locks or 2 s pass', () async {
+      final (c, sdr) = await setUpSdr(sdrLive(locked: false, mhz: 5917, name: 'R8'));
+      final ctl = c.read(sdrProvider.notifier);
+      ctl.refresh();
+      expect(c.read(sdrProvider).tuning, isTrue);
+      expect(c.read(sdrProvider).lockedSinceTune, isFalse);
+      now = now.add(const Duration(milliseconds: 2100));
+      ctl.refresh();
+      expect(c.read(sdrProvider).tuning, isFalse);
+      sdr.next = sdrLive(mhz: 5917, name: 'R8');
+      ctl.refresh();
+      expect(c.read(sdrProvider).lockedSinceTune, isTrue);
+      sdr.next = sdrLive(locked: false, mhz: 5917, name: 'R8', ms: 2400);
+      ctl.refresh();
+      expect(c.read(sdrProvider).tuning, isFalse);
+      expect(c.read(sdrProvider).lockedSinceTune, isTrue, reason: 'a drop after a lock is signal lost');
+      ctl.stop();
+      c.dispose();
+    });
+
+    test('a lock ends tuning at once', () async {
+      final (c, sdr) = await setUpSdr(sdrLive(locked: false));
+      final ctl = c.read(sdrProvider.notifier);
+      ctl.refresh();
+      sdr.next = sdrLive();
+      ctl.refresh();
+      expect(c.read(sdrProvider).tuning, isFalse);
+      expect(c.read(sdrProvider).lockedSinceTune, isTrue);
+      ctl.stop();
+      c.dispose();
+    });
+
+    test('changing channel, or tuning the same one again, starts over', () async {
+      final (c, sdr) = await setUpSdr(sdrLive(mhz: 5917, name: 'R8'));
+      final ctl = c.read(sdrProvider.notifier);
+      ctl.refresh();
+      expect(c.read(sdrProvider).lockedSinceTune, isTrue);
+      sdr.next = sdrLive(locked: false, mhz: 5880, name: 'R7');
+      ctl.refresh();
+      expect(c.read(sdrProvider).tuning, isTrue);
+      expect(c.read(sdrProvider).lockedSinceTune, isFalse);
+      now = now.add(const Duration(seconds: 3));
+      sdr.next = sdrLive(mhz: 5880, name: 'R7');
+      ctl.refresh();
+      expect(c.read(sdrProvider).lockedSinceTune, isTrue);
+      ctl.watch(const ChannelRef(5880, VideoSystem.analog));
+      expect(c.read(sdrProvider).tuning, isTrue);
+      expect(c.read(sdrProvider).lockedSinceTune, isFalse);
+      ctl.stop();
+      c.dispose();
+    });
+  });
 }

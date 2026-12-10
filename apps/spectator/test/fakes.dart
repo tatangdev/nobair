@@ -91,32 +91,39 @@ Future<List<Override>> testOverrides(FakeBackend dji, {FakeSdr? sdr, Map<String,
 }
 
 /// A ready radio watching R4 5769 analog with fresh frames.
-SdrStatus sdrLive({bool locked = true, int ms = 20, int bars = 4, List<Map<String, Object?>> pilots = const []}) =>
-    SdrStatus.fromJson({
-      'phase': 'ready',
-      'frames': 300,
-      'fps': 59.9,
-      'ms_since_frame': ms,
-      'width': 720,
-      'height': 484,
+SdrStatus sdrLive({
+  bool locked = true,
+  int ms = 20,
+  int bars = 4,
+  int frames = 300,
+  double mhz = 5769.0,
+  String name = 'R4',
+  List<Map<String, Object?>> pilots = const [],
+}) => SdrStatus.fromJson({
+  'phase': 'ready',
+  'frames': frames,
+  'fps': 59.9,
+  'ms_since_frame': ms,
+  'width': 720,
+  'height': 484,
+  'kind': 'analog',
+  'radio': {
+    'open': true,
+    'usb3': true,
+    'chip': 'RTL8812BU',
+    'mode': 'watch',
+    'freq_hz': mhz * 1e6,
+    'watch': {
       'kind': 'analog',
-      'radio': {
-        'open': true,
-        'usb3': true,
-        'chip': 'RTL8812BU',
-        'mode': 'watch',
-        'freq_hz': 5769e6,
-        'watch': {
-          'kind': 'analog',
-          'mhz': 5769.0,
-          'name': 'R4',
-          'locked': locked,
-          'fps': 59.94,
-          'bars': bars,
-          'latency_ms': 8.1,
-        },
-        'video': {'std': 'NTSC', 'locked': locked},
-        'ant_snr_db': [12.0, 9.0],
-        'pilots': pilots,
-      },
-    });
+      'mhz': mhz,
+      'name': name,
+      'locked': locked,
+      'fps': 59.94,
+      'bars': bars,
+      'latency_ms': 8.1,
+    },
+    'video': {'std': 'NTSC', 'locked': locked},
+    'ant_snr_db': [12.0, 9.0],
+    'pilots': pilots,
+  },
+});

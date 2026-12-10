@@ -14,7 +14,7 @@ import 'sdr_session.dart';
 import 'session.dart';
 import 'settings.dart';
 
-enum TileState { off, opening, waiting, scanning, receiving, live, weak, lost, error }
+enum TileState { off, opening, waiting, scanning, tuning, receiving, live, weak, lost, error }
 
 extension TileStateInfo on TileState {
   bool get running => this != TileState.off;
@@ -23,6 +23,7 @@ extension TileStateInfo on TileState {
     TileState.opening => 'Starting',
     TileState.waiting => 'Waiting',
     TileState.scanning => 'Scanning',
+    TileState.tuning => 'Tuning',
     TileState.receiving => 'Receiving',
     TileState.live => 'Live',
     TileState.weak => 'Weak signal',
@@ -310,7 +311,22 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       showVideo: true,
     );
   }
-  if (s.frames > 0) {
+  // Just picked and not locked yet (Kepyur's "Tuning"): the decoder needs about a second to lock. Show what
+  // already arrives, without a warning.
+  if (v.tuning) {
+    return TileView(
+      source: Source.sdr,
+      state: TileState.tuning,
+      badge: badge,
+      pillDetail: channelLabel(w.mhz),
+      title: fresh ? null : 'Tuning',
+      message: fresh ? null : 'Tuned to ${channelLabel(w.mhz)} · locking on',
+      readout: readout,
+      aspect: s.aspectRatio,
+      showVideo: fresh,
+    );
+  }
+  if (s.frames > 0 && v.lockedSinceTune) {
     return TileView(
       source: Source.sdr,
       state: TileState.lost,
@@ -326,6 +342,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       dimVideo: keepLastFrame,
     );
   }
+  // Never locked since it was picked: no signal yet (any frames are from a signal too weak to lock).
   return TileView(
     source: Source.sdr,
     state: TileState.waiting,
@@ -333,6 +350,9 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
     title: 'Waiting for video',
     message: 'Tuned to ${channelLabel(w.mhz)} · no ${w.system == VideoSystem.hdzero ? 'HDZero' : 'analog'} signal yet',
     readout: readout,
+    aspect: s.aspectRatio,
+    showVideo: keepLastFrame && s.frames > 0,
+    dimVideo: true,
   );
 }
 

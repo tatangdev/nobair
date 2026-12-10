@@ -313,6 +313,7 @@ class SourceBadge extends StatelessWidget {
 
 Color stateColor(TileState s) => switch (s) {
   TileState.live => C.live,
+  TileState.tuning => C.text2,
   TileState.waiting || TileState.receiving || TileState.scanning || TileState.opening || TileState.weak => C.warn,
   TileState.lost || TileState.error => C.error,
   TileState.off => C.off,

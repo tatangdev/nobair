@@ -98,10 +98,47 @@ void main() {
     });
 
     test('stale frames mean signal lost, last frame dimmed', () {
-      final t = sdrTile(SdrView(running: true, status: sdrLive(ms: 2400)), keepLastFrame: true, showReadout: true);
+      final t = sdrTile(
+        SdrView(running: true, status: sdrLive(ms: 2400), lockedSinceTune: true),
+        keepLastFrame: true,
+        showReadout: true,
+      );
       expect(t.state, TileState.lost);
       expect(t.dimVideo, isTrue);
       expect(t.title, 'Signal lost');
+    });
+
+    test('while tuning, unlocked video plays without a warning', () {
+      final t = sdrTile(
+        SdrView(running: true, status: sdrLive(locked: false), tuning: true),
+        keepLastFrame: true,
+        showReadout: true,
+      );
+      expect(t.state, TileState.tuning);
+      expect(t.showVideo, isTrue);
+      expect(t.dimVideo, isFalse);
+      expect(t.title, isNull);
+    });
+
+    test('while tuning with no frames yet, says tuning, not no signal', () {
+      final t = sdrTile(
+        SdrView(running: true, status: sdrLive(locked: false, frames: 0, ms: 0), tuning: true),
+        keepLastFrame: true,
+        showReadout: true,
+      );
+      expect(t.state, TileState.tuning);
+      expect(t.title, 'Tuning');
+      expect(t.message, contains('R4'));
+    });
+
+    test('never locked since the tune is waiting, not signal lost', () {
+      final t = sdrTile(
+        SdrView(running: true, status: sdrLive(locked: false, ms: 2400)),
+        keepLastFrame: true,
+        showReadout: true,
+      );
+      expect(t.state, TileState.waiting);
+      expect(t.title, 'Waiting for video');
     });
 
     test('readout can be hidden', () {

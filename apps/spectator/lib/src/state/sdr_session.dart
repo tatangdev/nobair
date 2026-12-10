@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/native.dart';
+import '../sdr/channels.dart' show VideoSystem;
 import '../sdr/sdr_backend.dart';
 import '../sdr/sdr_models.dart';
 import 'session.dart' show statusPollInterval;
@@ -11,8 +12,22 @@ import 'settings.dart';
 
 final sdrBackendProvider = Provider<SdrBackend>((ref) => FfiSdrBackend());
 
+/// The current time; overridden in tests.
+final sdrClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// How long an unlocked channel counts as still tuning after it was picked (Kepyur's TUNING_MS,
+/// web/app/src/lib/signal.js): the decoder needs about a second to lock, and that is not a lost signal.
+const sdrTuningGrace = Duration(seconds: 2);
+
 class SdrView {
-  const SdrView({this.running = false, this.status = SdrStatus.off, this.error, this.scanScope = ScanScope.all});
+  const SdrView({
+    this.running = false,
+    this.status = SdrStatus.off,
+    this.error,
+    this.scanScope = ScanScope.all,
+    this.tuning = false,
+    this.lockedSinceTune = false,
+  });
   final bool running;
   final SdrStatus status;
 
@@ -20,13 +35,29 @@ class SdrView {
   final String? error;
   final ScanScope scanScope;
 
-  SdrView copyWith({bool? running, SdrStatus? status, String? error, bool clearError = false, ScanScope? scanScope}) =>
-      SdrView(
-        running: running ?? this.running,
-        status: status ?? this.status,
-        error: clearError ? null : (error ?? this.error),
-        scanScope: scanScope ?? this.scanScope,
-      );
+  /// A channel was picked less than [sdrTuningGrace] ago and is not locked yet.
+  final bool tuning;
+
+  /// The watched channel has locked at least once since it was picked: losing the lock now is a lost signal,
+  /// not one that never came.
+  final bool lockedSinceTune;
+
+  SdrView copyWith({
+    bool? running,
+    SdrStatus? status,
+    String? error,
+    bool clearError = false,
+    ScanScope? scanScope,
+    bool? tuning,
+    bool? lockedSinceTune,
+  }) => SdrView(
+    running: running ?? this.running,
+    status: status ?? this.status,
+    error: clearError ? null : (error ?? this.error),
+    scanScope: scanScope ?? this.scanScope,
+    tuning: tuning ?? this.tuning,
+    lockedSinceTune: lockedSinceTune ?? this.lockedSinceTune,
+  );
 }
 
 /// Analog / HDZero session (Kepyur radio). Polled like the DJI session.
@@ -52,6 +83,8 @@ class SdrController extends Notifier<SdrView> {
       return;
     }
     _pendingConfig = false; // start() already applies the saved settings
+    _watched = null;
+    _tunedAt = null;
     state = SdrView(running: true, status: _b.status());
     _poll?.cancel();
     _poll = Timer.periodic(statusPollInterval, (_) => refresh());
@@ -82,7 +115,18 @@ class SdrController extends Notifier<SdrView> {
 
   void stopScan() => _run(_b.stopScan);
 
-  void watch(ChannelRef c) => _run(() => _b.watch(c));
+  void watch(ChannelRef c) {
+    _run(() => _b.watch(c));
+    if (state.error != null) return;
+    // Tuning starts now, even on the channel already watched (the decoder re-acquires).
+    _tunedAt = ref.read(sdrClockProvider)();
+    _watched = null;
+    state = state.copyWith(tuning: true, lockedSinceTune: false);
+  }
+
+  // The channel the status last reported (null: none) and when it was picked.
+  (double, VideoSystem)? _watched;
+  DateTime? _tunedAt;
 
   /// Settings changed while the adapter was still opening; applied once it
   /// is ready.
@@ -101,7 +145,8 @@ class SdrController extends Notifier<SdrView> {
   void refresh() {
     if (!state.running) return;
     final st = _b.status();
-    state = state.copyWith(status: st);
+    final (tuning, lockedSinceTune) = _tuneState(st.radio?.watch);
+    state = state.copyWith(status: st, tuning: tuning, lockedSinceTune: lockedSinceTune);
     if (_pendingConfig && st.phase == SdrPhase.ready) {
       _pendingConfig = false;
       _run(() => _b.configure(ref.read(settingsProvider).sdr));
@@ -111,6 +156,31 @@ class SdrController extends Notifier<SdrView> {
     if (w != null && w.locked && st.frames > 0 && (st.msSinceFrame ?? 1 << 30) < 1000) {
       ref.read(settingsProvider.notifier).rememberChannel(ChannelRef(w.mhz, w.system));
     }
+  }
+
+  (bool, bool) _tuneState(WatchInfo? w) {
+    final now = ref.read(sdrClockProvider)();
+    if (w == null) {
+      // scanning or idle: the next channel shown is a new tune
+      _watched = null;
+      _tunedAt = null;
+      return (false, false);
+    }
+    var lockedSinceTune = state.lockedSinceTune;
+    final key = (w.mhz, w.system);
+    if (key != _watched) {
+      // a channel the status has not shown before, picked by a scan or at start (a tune from watch() has
+      // already set _tunedAt and cleared _watched)
+      if (_watched != null || _tunedAt == null) {
+        _tunedAt = now;
+        lockedSinceTune = false;
+      }
+      _watched = key;
+    }
+    if (w.locked) lockedSinceTune = true;
+    final tunedAt = _tunedAt;
+    final tuning = !w.locked && tunedAt != null && now.difference(tunedAt) < sdrTuningGrace;
+    return (tuning, lockedSinceTune);
   }
 }
 
