@@ -335,6 +335,27 @@ void main() {
       await stopAll(t, c);
     });
 
+    testWidgets('the tile fullscreen button shows that feed alone, and exits', (t) async {
+      final c = await bothLive(t);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-sdr'))));
+      await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.byKey(const ValueKey('fullscreen-sdr')));
+      await t.pump();
+      expect(c.read(focusProvider), Source.sdr);
+      expect(c.read(settingsProvider).layout, LayoutMode.sideBySide, reason: 'the layout is left as it was');
+      await fullScreenChanged(t, true);
+      await t.pump(const Duration(seconds: 1));
+      await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-sdr'))) + const Offset(5, 5));
+      await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.byKey(const ValueKey('fullscreen-sdr')));
+      await t.pump();
+      expect(c.read(focusProvider), isNull);
+      await stopAll(t, c);
+    });
+
     testWidgets('double-clicking a tile shows that feed alone', (t) async {
       final c = await bothLive(t);
       final tile = find.byKey(const ValueKey('tile-sdr'));

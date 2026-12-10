@@ -20,7 +20,7 @@ class VideoTile extends ConsumerStatefulWidget {
     this.compact = false,
     this.onStart,
     this.onSwap,
-    this.onMakeMain,
+    this.onFullScreen,
     this.onDiagnostics,
     this.diagnostics,
     this.chromeVisible = true,
@@ -35,7 +35,9 @@ class VideoTile extends ConsumerStatefulWidget {
   final bool compact;
   final VoidCallback? onStart;
   final VoidCallback? onSwap;
-  final VoidCallback? onMakeMain;
+
+  /// Show this feed alone, fullscreen (or, when [bare], back to the layout).
+  final VoidCallback? onFullScreen;
   final VoidCallback? onDiagnostics;
   final Widget? diagnostics;
 
@@ -211,13 +213,14 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                           onPressed: widget.onSwap,
                         ),
                       ],
-                      if (widget.onMakeMain != null) ...[
+                      if (widget.onFullScreen != null) ...[
                         const SizedBox(width: 6),
                         AppIconButton(
-                          icon: Icons.open_in_full,
-                          tooltip: 'Show large (Single)',
+                          key: ValueKey('fullscreen-${v.source.name}'),
+                          icon: widget.bare ? Icons.fullscreen_exit : Icons.fullscreen,
+                          tooltip: widget.bare ? 'Exit fullscreen (Esc)' : 'Fullscreen',
                           style: IconButtonStyle.overlay,
-                          onPressed: widget.onMakeMain,
+                          onPressed: widget.onFullScreen,
                         ),
                       ],
                     ],

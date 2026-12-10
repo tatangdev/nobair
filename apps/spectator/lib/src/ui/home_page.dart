@@ -249,7 +249,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final anyLive = _playing(djiState) || _playing(sdrState);
     final visible = _controlsVisible || panel != Panel.none || !anyLive;
 
-    Widget tile(Source x, {bool compact = false, bool swappable = false, bool makeMain = false}) => _TileHost(
+    Widget tile(Source x, {bool compact = false, bool swappable = false}) => _TileHost(
       source: x,
       compact: compact,
       // From an error state this is a restart: stop first, then start.
@@ -265,13 +265,8 @@ class _HomePageState extends ConsumerState<HomePage> {
         }
       },
       onSwap: swappable ? () => ref.read(settingsProvider.notifier).swap() : null,
-      onMakeMain: makeMain
-          ? () {
-              final n = ref.read(settingsProvider.notifier);
-              n.setMainSource(x);
-              n.setLayout(LayoutMode.single);
-            }
-          : null,
+      // this feed alone, fullscreen (as F or a double-click); nothing to show while it is off
+      onFullScreen: stateOf(x).running ? () => focus == x ? _exitFocus() : _enterFocus(x) : null,
       // nothing to diagnose on a card that is off
       onDiagnostics: stateOf(x).running ? () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x) : null,
       diagnostics: s.diagnostics.contains(x) && stateOf(x).running ? DiagnosticsPanel(source: x) : null,
@@ -361,7 +356,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                                 x,
                                 compact: spec.kind == LayoutKind.pip && x == spec.secondary,
                                 swappable: spec.kind != LayoutKind.single,
-                                makeMain: spec.kind == LayoutKind.sideBySide,
                               )
                             : const SizedBox.shrink(),
                       ),
@@ -502,7 +496,7 @@ class _TileHost extends ConsumerWidget {
     required this.compact,
     required this.onStart,
     required this.onSwap,
-    required this.onMakeMain,
+    required this.onFullScreen,
     required this.onDiagnostics,
     required this.diagnostics,
     required this.chromeVisible,
@@ -515,7 +509,7 @@ class _TileHost extends ConsumerWidget {
   final bool compact;
   final VoidCallback onStart;
   final VoidCallback? onSwap;
-  final VoidCallback? onMakeMain;
+  final VoidCallback? onFullScreen;
   final VoidCallback? onDiagnostics;
   final Widget? diagnostics;
   final bool chromeVisible;
@@ -530,7 +524,7 @@ class _TileHost extends ConsumerWidget {
     compact: compact,
     onStart: onStart,
     onSwap: onSwap,
-    onMakeMain: onMakeMain,
+    onFullScreen: onFullScreen,
     onDiagnostics: onDiagnostics,
     diagnostics: diagnostics,
     chromeVisible: chromeVisible,
