@@ -1,6 +1,6 @@
 # Hardware validation
 
-## Status by area (updated 2026-12-08)
+## Status by area (updated 2026-12-10)
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -12,12 +12,36 @@
 | Latency | **Measured once**: 133 ms Mac screen → compositor; 0–34 ms behind Pi HDMI | Checks 3, 4 |
 | Space shortcut | **Fixed in code, not re-tested on hardware.** Widget test `Space toggles the main source even after clicking a button` | Check 12 |
 | Colour (BT.601 vs BT.709) | **Wrong in code** (Flutter applies BT.601 to a BT.709 stream). Correction measured on synthetic bars, off by default; hardware A/B pending | See "Colour" below |
-| Analog reception (Kepyur) | **Not tested.** No adapter yet; Archer T4U revision unverified | ADR-0003 |
-| HDZero reception (Kepyur) | **Not tested** | ADR-0003 |
-| DJI + analog at the same time | **Not tested** on hardware (synthetic only) | |
+| Analog reception (Kepyur) | **Hardware validated (first run)**: Archer T4U v3, one PAL transmitter on R8, about 3.5 min locked at 50 fps over two runs, no lock losses | "Analog run 1" below |
+| HDZero reception (Kepyur) | **Not tested** (no HDZero transmitter). Adapter reaches the 40 MS/s it needs | "Analog run 1" below |
+| DJI + analog at the same time | **Not tested** on hardware (each tested alone) | |
 | Two-source UI, layouts, Channels/Tune | Synthetic tests only | `apps/spectator/test` |
 
 Builds tested since run 2 (audit fixes, rebuild reduction, frame-notification coalescing) have **not** been run against real video yet. Re-run check 1 and a short fullscreen check on the next bench session.
+
+---
+
+# Analog run 1 (2026-12-10, Archer T4U v3)
+
+**[M]** from the app's status log (one line per second) and the probe tool; **[Q]** user observation. Raw logs: `captures/20261210-t4u/` (gitignored).
+
+**Setup:** TP-Link Archer T4U v3 (`2357:0115`, RTL8822B 2T2R, cut 3) on its USB 3 cradle cable through an Anker USB-C hub. Transmitter: iFlight Force LR FX 1 W, standalone on a LiPo with the camera wired directly, on **R8 (5917 MHz)**, power level unknown (no way to set it without a flight controller), placed a few metres away with the antenna on. Props off; short runs with cool-down.
+
+**Found and fixed: the adapter stayed on USB 2.** The RTL8812BU enumerates at USB 2 after every plug. On USB 2 wifi-sdr streams at most 5 MS/s **[M]**, too slow for analog (20 MS/s) or HDZero (40 MS/s). Kepyur's Android and desktop-web builds request the switch to USB 3 before opening (`web/kepyur_web.cpp` `usb3()`); our bridge did not. `native/sdr/fpv_sdr.cpp` now calls wifi-sdr's `request_usb3` (register writes in RAM only, undone on power loss) when the adapter is on USB 2, waits up to 6 s for it to come back, then opens. Upstream code is unchanged.
+
+| Check | Result |
+|---|---|
+| Probe, cold plug, before the fix | Opens; firmware 30.20 boots; **USB 2, 5.0 MS/s** [M] |
+| Probe with the switch (2 runs from USB 2) | Re-enumerates at SuperSpeed, opens at **USB 3, 40.0 MS/s** [M]. The first of these runs hung after the adapter had switched (no output, killed after 90 s); not reproduced. The switch call is now limited to 5 s on its own thread, and open continues on timeout (that path is untested) |
+| App run 1 (adapter already on USB 3) | Scan about 1.5 s, one transmitter, locked on **5916.73 MHz**, **50 fps** (49.6–51.0, PAL), about 2.5 min with no lock loss [M]; "working properly" [Q] |
+| App run 2 (cold replug, app does the switch) | Opening about 3 s (switch, reconnect, firmware), scan about 5 s, **about 10 s from Start to locked video**; 61 s locked at 50 fps, no lock loss [M]; video shown [Q] |
+
+**Notes:**
+- devourer cannot create its lock file in `/tmp` from the sandboxed app ("USB adapter lock unavailable"). It relies on the USB interface claim instead; harmless with one app using the adapter.
+- Kepyur's thread priority requests are refused on macOS ("nice -10: refused"), as expected without root. No dropped banks or USB faults were logged in these short runs.
+- devourer warns that channel 181 is "outside the characterized range"; that concerns its TX tables, and reception at 5917 MHz worked.
+- Not covered yet: HDZero, DJI + analog together, weak signal and fading, diversity/comb settings, long runs, CPU use, latency. The 8822C/E firmware exclusion (docs/firmware-inventory.md) is still to evaluate.
+- `rust/src/sdr` tests `no_adapter_reports_error_and_stops_cleanly`, `stop_while_opening_does_not_block` and `rejects_out_of_band_watch` open a real adapter when one is plugged in. Run them with the adapter unplugged.
 
 ---
 

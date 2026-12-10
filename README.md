@@ -34,9 +34,9 @@ Nobair's own work is the integration:
 | Feature | Status |
 |---|---|
 | DJI through Cosmostreamer (raw UDP H.264) | **Hardware validated** on macOS: live playback, hardware decoding, recovery after interruptions, 15 min fullscreen run |
-| Analog reception through Kepyur | Implemented, **awaiting hardware validation** (no adapter tested yet) |
+| Analog reception through Kepyur | **First hardware test passed** (2026-12-10): Archer T4U v3, one PAL transmitter, locked at 50 fps |
 | HDZero reception through Kepyur | Implemented, **awaiting hardware validation** |
-| DJI and analog/HDZero at the same time | Implemented, **awaiting hardware validation** |
+| DJI and analog/HDZero at the same time | Implemented, **awaiting hardware validation** (each source tested alone) |
 | macOS on Apple Silicon | Supported (development builds only, see Limitations) |
 | macOS on Intel | Not supported yet |
 | Windows | Planned |
@@ -53,7 +53,7 @@ These are single-session numbers, not guarantees. Details and methods: [docs/arc
 
 - **Development builds only.** The app links Homebrew's FFmpeg, which is a GPL-3.0 build, and Homebrew libusb, both by absolute path. These builds only run on a Mac with the same Homebrew packages and **must not be redistributed**. A redistributable build needs a minimal LGPL FFmpeg and libusb bundled inside the app, and a licence review of the Realtek firmware that the analog receiver includes. None of that is done yet ([docs/third-party-licenses.md](docs/third-party-licenses.md)).
 - Apple Silicon only (arm64).
-- The analog/HDZero receiver has only been built and tested without hardware. It assumes a TP-Link Archer T4U v3 (RTL8812BU).
+- The analog receiver has had one short hardware test (Archer T4U v3, one transmitter). HDZero has not been tested on hardware. Only the TP-Link Archer T4U v3 (RTL8812BU) has been tried.
 - DJI support depends on Cosmostreamer. Direct USB from DJI goggles did not work ([docs/research/phase1-conclusion.md](docs/research/phase1-conclusion.md)).
 - DJI colours are converted with the BT.601 matrix, but the stream is BT.709 (a Flutter limitation), so saturated colours shift slightly. A fix is prototyped but not yet tested on hardware.
 

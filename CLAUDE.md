@@ -25,7 +25,8 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 
 - MacBook Air M2 (16 GB), macOS 27.2.1, Xcode 27.2.
 - DJI Goggles 2 (fw 01.13.00.00) paired with a DJI O4 Air Unit Pro (fw 01.00.07.00).
-- Raspberry Pi 4B running Cosmostreamer. TP-Link Archer T4U ordered; its revision is unverified until delivery.
+- Raspberry Pi 4B running Cosmostreamer.
+- TP-Link Archer T4U **v3** (`2357:0115`, RTL8822B), confirmed 2026-12-10. Analog test transmitter: iFlight Force LR FX 1 W (standalone on a LiPo, power level not settable; keep it a few metres away, short runs).
 
 **Validated 2026-12-08:** O4 → Goggles 2 → USB → Pi/Cosmostreamer → direct Ethernet → Mac, as raw UDP H.264.
 
@@ -40,7 +41,8 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 ## Current status (macOS MVP)
 
 - **DJI via Cosmostreamer:** hardware validated 2026-12-08 (`docs/architecture/hardware-validation.md`).
-- **Two-source app + analog/HDZero receiver (Kepyur):** implemented 2026-12-08, synthetic tests only. **Not validated on hardware**: it waits for the Archer T4U (revision still unverified; the build assumes v3). Never describe it as working until the adapter test passes.
+- **Two-source app + analog/HDZero receiver (Kepyur):** implemented 2026-12-08. **Analog: first hardware test passed 2026-12-10** (T4U v3, one PAL transmitter, about 3.5 min locked, `docs/architecture/hardware-validation.md`). **HDZero and DJI + analog together: not tested on hardware.** Don't claim more than that evidence.
+- The bridge switches the adapter to USB 3 before opening (it enumerates at USB 2, which is capped at 5 MS/s).
 - Feature status for the public is the table in `README.md`. Keep it in sync with the evidence.
 - Do not begin Windows, Linux, mobile or other receivers without the user.
 
