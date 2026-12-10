@@ -6,6 +6,7 @@ import '../sdr/sdr_models.dart';
 import '../state/sdr_session.dart';
 import '../state/settings.dart';
 import '../state/ui_state.dart';
+import 'dji_receiver_fields.dart';
 import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -161,7 +162,8 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                 onChanged: (v) => n.setReceiver(s.receiver.copyWith(preferHardware: v)),
               ),
             ),
-            _Note('UDP port, listen address and sender filter are in Sources.'),
+            const Padding(padding: EdgeInsets.only(top: 20), child: DjiReceiverFields()),
+            _Note('Nobair never changes your network, firewall or Pi.'),
           ],
         );
       case _Page.sdr:

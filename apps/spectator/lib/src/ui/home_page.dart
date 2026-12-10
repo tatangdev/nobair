@@ -14,11 +14,9 @@ import '../state/ui_state.dart';
 import '../state/video.dart';
 import 'channels_panel.dart';
 import 'diagnostics_panel.dart';
-import 'first_run.dart';
 import 'motion.dart';
 import 'sdr_quick_bar.dart';
 import 'settings_sheet.dart';
-import 'sources_drawer.dart';
 import 'theme.dart';
 import 'toolbar.dart';
 import 'tune_sheet.dart';
@@ -33,8 +31,8 @@ const _autoStart = bool.fromEnvironment('FPV_AUTOSTART');
 const _autoStartSdr = bool.fromEnvironment('FPV_AUTOSTART_SDR');
 const _statusLog = bool.fromEnvironment('FPV_STATUS_LOG');
 
-/// Video first. Layout follows the running sources (Single / Side by side /
-/// PiP). The toolbar fades after 3 s idle while live. Shortcuts:
+/// Video first. Both cards are always laid out in the chosen layout (Single / Side by side / PiP), each with
+/// its own start control. The toolbar fades after 3 s idle while live. Shortcuts:
 /// Space start/stop main source · 1/2/3 layouts · X swap · C channels ·
 /// D or S diagnostics · F main feed fullscreen (alone, edge to edge; F or Esc returns) · double-click a tile:
 /// that feed fullscreen · Esc close panel / leave fullscreen ·
@@ -133,14 +131,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       if (ref.read(focusProvider) != null) {
         _exitFocus();
       } else {
-        final s = ref.read(settingsProvider);
-        final spec = computeLayout(
-          djiRunning: ref.read(sessionProvider).running,
-          sdrRunning: ref.read(sdrProvider).running,
-          mode: s.layout,
-          main: s.mainSource,
-        );
-        _enterFocus(spec.main);
+        _enterFocus(ref.read(settingsProvider).mainSource);
       }
     } else if (k == LogicalKeyboardKey.escape) {
       final open = ref.read(panelProvider);
@@ -160,9 +151,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     } else if (k == LogicalKeyboardKey.keyC) {
       panel.toggle(Panel.channels);
     } else if (_layoutKeys.containsKey(k)) {
-      // Like the toolbar's switcher: only with both sources running, so a key never changes a layout nobody
-      // can see.
-      if (!(ref.read(sessionProvider).running && ref.read(sdrProvider).running)) return false;
       final mode = _layoutKeys[k];
       if (mode == null) {
         settings.swap();
@@ -185,11 +173,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   };
 
   void _toggleMain() {
-    final dji = ref.read(sessionProvider), sdr = ref.read(sdrProvider);
-    final s = ref.read(settingsProvider);
-    final spec = computeLayout(djiRunning: dji.running, sdrRunning: sdr.running, mode: s.layout, main: s.mainSource);
-    final target = spec.main ?? s.mainSource;
-    if (target == Source.dji) {
+    if (ref.read(settingsProvider).mainSource == Source.dji) {
       ref.read(sessionProvider.notifier).toggle();
     } else {
       ref.read(sdrProvider.notifier).toggle();
@@ -260,10 +244,10 @@ class _HomePageState extends ConsumerState<HomePage> {
         if (mounted && ref.read(focusProvider) == focus) _exitFocus();
       });
     }
-    final spec = computeLayout(djiRunning: djiRunning, sdrRunning: sdrRunning, mode: s.layout, main: s.mainSource);
+    final spec = computeLayout(mode: s.layout, main: s.mainSource);
     TileState stateOf(Source x) => x == Source.dji ? djiState : sdrState;
     final anyLive = _playing(djiState) || _playing(sdrState);
-    final visible = _controlsVisible || panel != Panel.none || !(spec.kind != LayoutKind.empty && anyLive);
+    final visible = _controlsVisible || panel != Panel.none || !anyLive;
 
     Widget tile(Source x, {bool compact = false, bool swappable = false, bool makeMain = false}) => _TileHost(
       source: x,
@@ -293,6 +277,28 @@ class _HomePageState extends ConsumerState<HomePage> {
       chromeVisible: visible,
       bare: focus == x,
       controls: x == Source.sdr && stateOf(x).running ? const SdrQuickBar() : null,
+      headerAction: x == Source.dji
+          ? AppButton(
+              key: const ValueKey('card-toggle-dji'),
+              label: djiRunning ? 'Stop' : 'Start',
+              kind: djiRunning ? ButtonKind.danger : ButtonKind.primary,
+              onPressed: () => ref.read(sessionProvider.notifier).toggle(),
+            )
+          : OverlayChip(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(sdrRunning ? 'On' : 'Off', style: T.label),
+                  const SizedBox(width: 8),
+                  AppToggle(
+                    key: const ValueKey('card-toggle-sdr'),
+                    value: sdrRunning,
+                    onChanged: (_) => ref.read(sdrProvider.notifier).toggle(),
+                  ),
+                ],
+              ),
+            ),
+      headerActionAlways: !(x == Source.dji ? djiRunning : sdrRunning),
     );
 
     // Both tiles live in one Stack and move between layouts (620 ms
@@ -317,25 +323,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                 LayoutKind.sideBySide => x == spec.main ? left : right,
                 LayoutKind.pip => x == spec.main ? full : inset,
                 LayoutKind.single => x == spec.main ? full : chip,
-                LayoutKind.empty => full,
               };
         bool shown(Source x) => focus != null
             ? x == focus
-            : spec.kind != LayoutKind.empty &&
-                  (spec.kind == LayoutKind.sideBySide ||
-                      x == spec.main ||
-                      (spec.kind == LayoutKind.pip && x == spec.secondary));
+            : spec.kind == LayoutKind.sideBySide ||
+                  x == spec.main ||
+                  (spec.kind == LayoutKind.pip && x == spec.secondary);
         final order = spec.main == Source.sdr ? [Source.sdr, Source.dji] : [Source.dji, Source.sdr];
         final dMove = md(context, Dur.move);
 
         return Stack(
           children: [
-            AnimatedOpacity(
-              opacity: spec.kind == LayoutKind.empty ? 1 : 0,
-              duration: md(context, spec.kind == LayoutKind.empty ? Dur.enter : Dur.exit),
-              curve: Ease.colour,
-              child: IgnorePointer(ignoring: spec.kind != LayoutKind.empty, child: const FirstRun()),
-            ),
             for (final x in order)
               AnimatedPositioned.fromRect(
                 key: ValueKey('slot-${x.name}'),
@@ -374,18 +372,16 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ),
                 ),
               ),
-            if (focus == null &&
-                spec.kind == LayoutKind.single &&
-                spec.secondary != null &&
-                stateOf(spec.secondary!).running)
+            // Single: the other source as a chip, running or not (a click shows it large, where it can start).
+            if (focus == null && spec.kind == LayoutKind.single)
               Positioned(
                 right: 32,
                 bottom: 32,
                 child: Rise(
-                  key: ValueKey('mini-rise-${spec.secondary!.name}'),
+                  key: ValueKey('mini-rise-${spec.secondary.name}'),
                   child: _MiniChip(
-                    source: spec.secondary!,
-                    onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary!),
+                    source: spec.secondary,
+                    onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary),
                   ),
                 ),
               ),
@@ -403,16 +399,6 @@ class _HomePageState extends ConsumerState<HomePage> {
           children: [
             // Focus: the feed takes the whole window, under where the toolbar was.
             Positioned.fill(top: focus != null ? 0 : 52, child: content),
-            Positioned.fill(
-              top: 52,
-              child: FadeScrim(visible: panel == Panel.sources, onTap: () => ref.read(panelProvider.notifier).close()),
-            ),
-            Positioned(
-              top: 52,
-              right: 0,
-              bottom: 0,
-              child: PanelPresence(open: panel == Panel.sources, child: const SourcesDrawer()),
-            ),
             Positioned(
               top: 52,
               right: 0,
@@ -525,6 +511,8 @@ class _TileHost extends ConsumerWidget {
     required this.chromeVisible,
     required this.bare,
     required this.controls,
+    required this.headerAction,
+    required this.headerActionAlways,
   });
   final Source source;
   final bool compact;
@@ -536,6 +524,8 @@ class _TileHost extends ConsumerWidget {
   final bool chromeVisible;
   final bool bare;
   final Widget? controls;
+  final Widget headerAction;
+  final bool headerActionAlways;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => VideoTile(
@@ -549,6 +539,8 @@ class _TileHost extends ConsumerWidget {
     chromeVisible: chromeVisible,
     bare: bare,
     controls: controls,
+    headerAction: headerAction,
+    headerActionAlways: headerActionAlways,
   );
 }
 

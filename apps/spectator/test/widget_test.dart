@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,19 +55,38 @@ Future<void> stopAll(WidgetTester t, ProviderContainer c) async {
 }
 
 void main() {
-  testWidgets('first run offers both sources', (t) async {
+  testWidgets('out of the box both cards are laid out, each with its own start control', (t) async {
     await pump(t, FakeBackend());
-    expect(find.byKey(const ValueKey('first-run-title')), findsOneWidget);
-    expect(find.byKey(const ValueKey('start-dji')), findsOneWidget);
-    expect(find.byKey(const ValueKey('start-sdr')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tile-dji')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tile-sdr')), findsOneWidget);
+    expect(find.byKey(const ValueKey('card-toggle-dji')), findsOneWidget);
+    expect(find.byKey(const ValueKey('card-toggle-sdr')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sources-button')), findsNothing);
     expect(find.byType(Texture), findsNothing);
     await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('the analog card switch turns the receiver on and off', (t) async {
+    final c = await pump(t, FakeBackend(), sdr: FakeSdr()..next = sdrLive());
+    await t.tap(find.byKey(const ValueKey('card-toggle-sdr')));
+    await t.pump();
+    expect(c.read(sdrProvider).running, isTrue);
+    await settle(t, c);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-sdr'))));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.byKey(const ValueKey('card-toggle-sdr')));
+    await t.pump();
+    expect(c.read(sdrProvider).running, isFalse);
+    await stopAll(t, c);
   });
 
   testWidgets('starting DJI shows a waiting tile, not live', (t) async {
     final dji = FakeBackend();
     final c = await pump(t, dji);
-    await t.tap(find.byKey(const ValueKey('start-dji')));
+    await t.tap(find.byKey(const ValueKey('card-toggle-dji')));
     await t.pump();
     expect(dji.started, isNotNull);
     expect(find.byKey(const ValueKey('tile-dji')), findsOneWidget);
@@ -108,7 +128,7 @@ void main() {
   testWidgets('port conflict error is shown on the tile', (t) async {
     final dji = FakeBackend()..failWith = 'UDP port 3000 is already in use by another program';
     await pump(t, dji);
-    await t.tap(find.byKey(const ValueKey('start-dji')));
+    await t.tap(find.byKey(const ValueKey('card-toggle-dji')));
     await t.pump();
     expect(find.textContaining('already in use'), findsWidgets);
     await t.pump(const Duration(seconds: 1));
@@ -156,7 +176,7 @@ void main() {
   testWidgets('Space toggles the main source even after clicking a button', (t) async {
     final dji = FakeBackend();
     final c = await pump(t, dji);
-    await t.tap(find.byKey(const ValueKey('start-dji')));
+    await t.tap(find.byKey(const ValueKey('card-toggle-dji')));
     await t.pump();
     expect(c.read(sessionProvider).running, isTrue);
     await t.sendKeyEvent(LogicalKeyboardKey.space);
@@ -178,15 +198,9 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
     expect(c.read(panelProvider), Panel.none);
-    final before = c.read(settingsProvider).layout;
     await t.sendKeyEvent(LogicalKeyboardKey.digit3);
-    expect(c.read(settingsProvider).layout, before, reason: 'no layout keys while one source or none runs');
-    c.read(sessionProvider.notifier).start();
-    c.read(sdrProvider.notifier).start();
-    await settle(t, c);
-    await t.sendKeyEvent(LogicalKeyboardKey.digit3);
-    expect(c.read(settingsProvider).layout, LayoutMode.pip);
-    await stopAll(t, c);
+    expect(c.read(settingsProvider).layout, LayoutMode.pip, reason: 'layouts work with nothing running');
+    await t.pump(const Duration(seconds: 4));
   });
 
   testWidgets('Esc in Tune goes back to Channels', (t) async {

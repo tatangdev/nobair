@@ -85,7 +85,7 @@ open build/macos/Build/Products/Release/Nobair.app
 **DJI-only build.** You can skip the Kepyur submodules, libusb and the extra tools. Put `NOBAIR_SDR = 0` in `apps/spectator/macos/Runner/Configs/RustCore.local.xcconfig`, then build as above. The analog source then reports that it isn't included in this build.
 
 **Use:**
-- Click **Sources**, then start DJI (it listens on UDP port 3000 by default) or the analog receiver.
+- Both feeds always have a card. Press **Start** on the DJI card (it listens on UDP port 3000 by default; change it in Settings → DJI) or switch the analog card **On**. Single, Side by side and PiP work at any time.
 - Shortcuts:
   - **Space**: start/stop
   - **1 / 2 / 3**: layout

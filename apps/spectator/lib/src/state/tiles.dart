@@ -378,25 +378,19 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
 
 // ---------- layout ----------
 
-enum LayoutKind { empty, single, sideBySide, pip }
+enum LayoutKind { single, sideBySide, pip }
 
 class LayoutSpec {
-  const LayoutSpec(this.kind, {this.main, this.secondary});
+  const LayoutSpec(this.kind, {required this.main, required this.secondary});
   final LayoutKind kind;
-  final Source? main;
+  final Source main;
 
-  /// Side by side: right tile. PiP: inset. Single: other running source (chip).
-  final Source? secondary;
+  /// Side by side: right tile. PiP: inset. Single: the other source (chip).
+  final Source secondary;
 }
 
-LayoutSpec computeLayout({
-  required bool djiRunning,
-  required bool sdrRunning,
-  required LayoutMode mode,
-  required Source main,
-}) {
-  if (!djiRunning && !sdrRunning) return const LayoutSpec(LayoutKind.empty);
-  if (djiRunning != sdrRunning) return LayoutSpec(LayoutKind.single, main: djiRunning ? Source.dji : Source.sdr);
+LayoutSpec computeLayout({required LayoutMode mode, required Source main}) {
+  // Both cards are always laid out, running or not: each starts and stops on its own card.
   return switch (mode) {
     // main on the left; swap (X) exchanges sides
     LayoutMode.sideBySide => LayoutSpec(LayoutKind.sideBySide, main: main, secondary: main.other),

@@ -188,22 +188,13 @@ void main() {
   });
 
   group('layout', () {
-    test('nothing running is empty', () {
-      expect(
-        computeLayout(djiRunning: false, sdrRunning: false, mode: LayoutMode.sideBySide, main: Source.dji).kind,
-        LayoutKind.empty,
-      );
-    });
-    test('one source is single, whatever the mode', () {
-      final l = computeLayout(djiRunning: false, sdrRunning: true, mode: LayoutMode.pip, main: Source.dji);
-      expect(l.kind, LayoutKind.single);
-      expect(l.main, Source.sdr);
-    });
-    test('two sources follow the mode; side by side puts the main source left', () {
-      final s = computeLayout(djiRunning: true, sdrRunning: true, mode: LayoutMode.sideBySide, main: Source.sdr);
+    test('the layout follows the mode, running or not; side by side puts the main source left', () {
+      final s = computeLayout(mode: LayoutMode.sideBySide, main: Source.sdr);
       expect((s.kind, s.main, s.secondary), (LayoutKind.sideBySide, Source.sdr, Source.dji));
-      final p = computeLayout(djiRunning: true, sdrRunning: true, mode: LayoutMode.pip, main: Source.sdr);
+      final p = computeLayout(mode: LayoutMode.pip, main: Source.sdr);
       expect((p.kind, p.main, p.secondary), (LayoutKind.pip, Source.sdr, Source.dji));
+      final g = computeLayout(mode: LayoutMode.single, main: Source.dji);
+      expect((g.kind, g.main, g.secondary), (LayoutKind.single, Source.dji, Source.sdr));
     });
   });
 }

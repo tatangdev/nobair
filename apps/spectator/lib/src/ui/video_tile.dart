@@ -26,6 +26,8 @@ class VideoTile extends ConsumerStatefulWidget {
     this.chromeVisible = true,
     this.bare = false,
     this.controls,
+    this.headerAction,
+    this.headerActionAlways = false,
   });
   final TileView view;
 
@@ -45,6 +47,11 @@ class VideoTile extends ConsumerStatefulWidget {
 
   /// Feed controls at the bottom (the analog quick bar); shown with the hover buttons.
   final Widget? controls;
+
+  /// The source's own start / stop control, next to its status. Always shown when [headerActionAlways] (the
+  /// source is off); otherwise with the hover buttons, so it never sits on live video.
+  final Widget? headerAction;
+  final bool headerActionAlways;
 
   @override
   ConsumerState<VideoTile> createState() => _VideoTileState();
@@ -79,6 +86,9 @@ class _VideoTileState extends ConsumerState<VideoTile> {
   }
 
   Widget _tile(BuildContext context, TileView v, int? textureId, Border border, double aspect, bool weak, bool small) {
+    // The bottom-left readout sits above the feed controls while they show (a narrow tile would overlap them).
+    final controlsShown = !widget.compact && widget.controls != null && _hover && widget.chromeVisible;
+    final lift = controlsShown ? 70.0 : 14.0;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -151,9 +161,25 @@ class _VideoTileState extends ConsumerState<VideoTile> {
               child: Wrap(
                 spacing: 8,
                 runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SourceBadge(source: v.source, label: v.badge),
                   StatusPill(state: v.state, detail: v.pillDetail),
+                  if (!widget.compact && widget.headerAction != null)
+                    Builder(
+                      builder: (context) {
+                        final on = widget.headerActionAlways || (_hover && widget.chromeVisible);
+                        return IgnorePointer(
+                          ignoring: !on,
+                          child: AnimatedOpacity(
+                            opacity: on ? 1 : 0,
+                            duration: md(context, on ? Dur.colour : Dur.exit),
+                            curve: Ease.colour,
+                            child: widget.headerAction,
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
             ),
@@ -196,6 +222,39 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                   ),
                 ),
               ),
+            if (!widget.compact && widget.diagnostics != null)
+              // never taller than the tile: scrolls instead of being cut off
+              Positioned(
+                right: 14,
+                top: 60,
+                bottom: 14,
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: SingleChildScrollView(child: widget.diagnostics!),
+                ),
+              ),
+            if (!widget.compact && v.info != null && v.state == TileState.live)
+              AnimatedPositioned(
+                duration: md(context, Dur.colour),
+                curve: Ease.colour,
+                left: 14,
+                bottom: lift,
+                child: OverlayChip(child: Text(v.info!, style: T.monoValue)),
+              ),
+            if (!widget.compact && v.readout.isNotEmpty)
+              AnimatedPositioned(
+                duration: md(context, Dur.colour),
+                curve: Ease.colour,
+                left: 14,
+                bottom: lift,
+                child: OverlayChip(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final l in v.readout) Text(l, style: T.mono)],
+                  ),
+                ),
+              ),
+            // Last, so nothing covers it (the readout above moves up out of its way while it shows).
             if (!widget.compact && widget.controls != null)
               Positioned(
                 left: 14,
@@ -210,34 +269,6 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                       curve: Ease.colour,
                       child: widget.controls,
                     ),
-                  ),
-                ),
-              ),
-            if (!widget.compact && widget.diagnostics != null)
-              // never taller than the tile: scrolls instead of being cut off
-              Positioned(
-                right: 14,
-                top: 60,
-                bottom: 14,
-                child: Align(
-                  alignment: Alignment.topRight,
-                  child: SingleChildScrollView(child: widget.diagnostics!),
-                ),
-              ),
-            if (!widget.compact && v.info != null && v.state == TileState.live)
-              Positioned(
-                left: 14,
-                bottom: 14,
-                child: OverlayChip(child: Text(v.info!, style: T.monoValue)),
-              ),
-            if (!widget.compact && v.readout.isNotEmpty)
-              Positioned(
-                left: 14,
-                bottom: 14,
-                child: OverlayChip(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [for (final l in v.readout) Text(l, style: T.mono)],
                   ),
                 ),
               ),

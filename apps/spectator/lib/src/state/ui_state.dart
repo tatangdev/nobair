@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'settings.dart' show Source;
 
 /// Which overlay is open. One at a time; Esc closes it.
-enum Panel { none, sources, channels, tune, settings }
+enum Panel { none, channels, tune, settings }
 
 class PanelNotifier extends Notifier<Panel> {
   @override

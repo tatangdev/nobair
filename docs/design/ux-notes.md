@@ -48,7 +48,7 @@ Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is giti
 - **Segmented controls:** one light thumb glides 450 ms.
 - **Lists:** one hover highlight glides between rows (Channels, Settings navigation). Rows never paint their own hover.
 - **Panels:**
-  - Sources and Channels slide in from the right (550 / 320 ms) and stay mounted until they have left.
+  - Channels slides in from the right (320 ms) and stays mounted until it has left.
   - The backdrop fades 250 / 220 ms.
   - Tune manually and Settings rise 24 px and fade (450 / 220 ms). Settings pages slide 12 px in.
 - **Entrances:** channel rows, source cards, grid rows, settings rows and first-run cards rise 10–14 px and fade, staggered. They replay only when the set changes (stable keys).
@@ -68,10 +68,10 @@ Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is giti
 | 02  | Side by side, analog signal lost (last frame dimmed)                                                |
 | 03  | Picture-in-picture                                                                                  |
 | 04  | Single, with a live chip for the other source                                                       |
-| 05  | Sources panel (per-source start/stop, DJI port, analog receiver and current channel, Scan and Tune) |
+| 05  | Sources panel: **removed 2026-12-10.** Each card has its own control (DJI Start/Stop, analog On/Off switch); the DJI port, listen address and sender filter are in Settings → DJI. |
 | 06  | Diagnostics overlay                                                                                 |
 | 07  | Fullscreen with controls hidden                                                                     |
-| 08  | First run                                                                                           |
+| 08  | First run: **removed 2026-12-10.** Both cards are always laid out, each with its start control.        |
 | 09  | Channels while scanning                                                                             |
 | 10  | Tune manually                                                                                       |
 | 11  | Analog signal fading                                                                                |

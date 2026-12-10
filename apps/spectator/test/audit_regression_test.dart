@@ -73,19 +73,17 @@ void main() {
 
   testWidgets('toolbar buttons act on the first frame; a small drag does not drag the window', (t) async {
     final c = await pump(t, FakeBackend());
-    await t.tap(find.byKey(const ValueKey('sources-button')));
+    final settings = find.byTooltip('Settings (⌘,)');
+    await t.tap(settings);
     await t.pump(const Duration(milliseconds: 50));
-    expect(c.read(panelProvider), Panel.sources, reason: 'no double-tap delay');
+    expect(c.read(panelProvider), Panel.settings, reason: 'no double-tap delay');
     c.read(panelProvider.notifier).close();
     await t.pump(const Duration(seconds: 1));
-    final g = await t.startGesture(
-      t.getCenter(find.byKey(const ValueKey('sources-button'))),
-      kind: PointerDeviceKind.mouse,
-    );
+    final g = await t.startGesture(t.getCenter(settings), kind: PointerDeviceKind.mouse);
     await g.moveBy(const Offset(3, 0));
     await g.up();
     await t.pump(const Duration(milliseconds: 100));
-    expect(c.read(panelProvider), Panel.sources);
+    expect(c.read(panelProvider), Panel.settings);
     expect(videoCalls, isNot(contains('startWindowDrag')));
     await t.pump(const Duration(seconds: 1));
   });
@@ -121,10 +119,16 @@ void main() {
     await stopAll(t, c);
   });
 
-  testWidgets('Esc closes the Sources drawer while the port field has focus', (t) async {
+  testWidgets('Esc closes Settings while the DJI port field has focus', (t) async {
     final c = await pump(t, FakeBackend());
-    c.read(panelProvider.notifier).open(Panel.sources);
+    c.read(panelProvider.notifier).open(Panel.settings);
     await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(
+      find
+          .descendant(of: find.byKey(const ValueKey('settings-sheet')), matching: find.text('DJI · Cosmostreamer'))
+          .first,
+    );
     await t.pump(const Duration(seconds: 1));
     await t.tap(find.byKey(const ValueKey('port-field')));
     await t.pump();
@@ -134,18 +138,15 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('a failed DJI start does not enable the layout switcher', (t) async {
-    final dji = FakeBackend()..failWith = 'UDP port 3000 is already in use';
-    final sdr = FakeSdr()..next = sdrLive();
-    final c = await pump(t, dji, sdr: sdr);
-    c.read(sdrProvider.notifier).start();
-    c.read(sessionProvider.notifier).start();
-    await settle(t, c);
-    final ip = t.widget<IgnorePointer>(
-      find.ancestor(of: find.byKey(const ValueKey('layout-switcher')), matching: find.byType(IgnorePointer)).first,
-    );
-    expect(ip.ignoring, isTrue);
-    await stopAll(t, c);
+  testWidgets('the layout switcher works out of the box, with nothing running', (t) async {
+    final c = await pump(t, FakeBackend());
+    await t.tap(find.text('PiP'));
+    await t.pump(const Duration(seconds: 1));
+    expect(c.read(settingsProvider).layout, LayoutMode.pip);
+    await t.tap(find.text('Single'));
+    await t.pump(const Duration(seconds: 1));
+    expect(c.read(settingsProvider).layout, LayoutMode.single);
+    expect(find.byKey(const ValueKey('mini-sdr')), findsOneWidget, reason: 'the other card as a chip, even off');
   });
 
   testWidgets('a wrongly typed saved preference falls back to defaults', (t) async {
@@ -239,9 +240,15 @@ void main() {
     await stopAll(t, c);
   });
 
-  testWidgets('a typed DJI port is used even if the drawer is closed with Esc', (t) async {
+  testWidgets('a typed DJI port is used even if Settings is closed with Esc', (t) async {
     final c = await pump(t, FakeBackend());
-    c.read(panelProvider.notifier).open(Panel.sources);
+    c.read(panelProvider.notifier).open(Panel.settings);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(
+      find
+          .descendant(of: find.byKey(const ValueKey('settings-sheet')), matching: find.text('DJI · Cosmostreamer'))
+          .first,
+    );
     await t.pump(const Duration(seconds: 1));
     await t.enterText(find.byKey(const ValueKey('port-field')), '3001');
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -354,10 +361,12 @@ void main() {
     expect(find.text('R8 · 5917 MHz'), findsWidgets);
     await t.tap(find.byKey(const ValueKey('quick-next')));
     expect(sdr.calls.last, 'watch:5658:analog', reason: 'R8 -> R1 in the band');
+    await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.byKey(const ValueKey('quick-scan')));
     expect(sdr.calls.last, startsWith('scan:'));
     expect(find.descendant(of: find.byKey(const ValueKey('quick-band')), matching: find.text('R')), findsOneWidget);
     sdr.next = sdrLive(mhz: 5917, name: 'R8');
+    await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.byKey(const ValueKey('quick-band')));
     expect(sdr.calls.last, 'watch:5880:analog', reason: 'R8 -> F8');
     expect(find.byKey(const ValueKey('quick-channels')), findsNothing);
