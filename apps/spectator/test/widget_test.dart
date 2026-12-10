@@ -62,6 +62,9 @@ void main() {
     expect(find.byKey(const ValueKey('card-toggle-dji')), findsOneWidget);
     expect(find.byKey(const ValueKey('card-toggle-sdr')), findsOneWidget);
     expect(find.byKey(const ValueKey('sources-button')), findsNothing);
+    // the toolbar does not repeat the cards' own buttons
+    expect(find.byTooltip('Diagnostics (D)'), findsNothing);
+    expect(find.byTooltip('Fullscreen (F)'), findsNothing);
     expect(find.byType(Texture), findsNothing);
     // one control per off card: no second Start in the middle, no "Off" pill beside the control
     expect(find.text('Start'), findsNothing, reason: 'both cards use their switch, nothing else starts them');

@@ -9,8 +9,8 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// Unified title bar: window controls area, app name, layout switcher,
-/// Title, layout switcher (Single / Side by side / PiP), diagnostics, settings, fullscreen. Each source starts
-/// and stops on its own card.
+/// Title, layout switcher (Single / Side by side / PiP) and settings. Each card has its own start, diagnostics and
+/// fullscreen controls (D and F do them from the keyboard; the window's green button fullscreens the whole app).
 /// Dragging empty space moves the window.
 class AppToolbar extends ConsumerWidget {
   const AppToolbar({super.key});
@@ -63,19 +63,11 @@ class AppToolbar extends ConsumerWidget {
             onSelect: (m) => ref.read(settingsProvider.notifier).setLayout(m),
           ),
           Expanded(child: dragArea(const SizedBox.expand())),
-          const SizedBox(width: 8),
-          AppIconButton(
-            icon: Icons.monitor_heart_outlined,
-            tooltip: 'Diagnostics (D)',
-            style: s.showDiagnostics ? IconButtonStyle.active : IconButtonStyle.ghost,
-            onPressed: () => ref.read(settingsProvider.notifier).toggleDiagnostics(),
-          ),
           AppIconButton(
             icon: Icons.settings_outlined,
             tooltip: 'Settings (⌘,)',
             onPressed: () => ref.read(panelProvider.notifier).toggle(Panel.settings),
           ),
-          AppIconButton(icon: Icons.fullscreen, tooltip: 'Fullscreen (F)', onPressed: () => video.toggleFullScreen()),
         ],
       ),
     );
