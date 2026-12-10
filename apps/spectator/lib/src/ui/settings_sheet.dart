@@ -66,7 +66,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                     for (final (p, label) in const [
                       (_Page.video, 'Video & display'),
                       (_Page.dji, 'DJI · Cosmostreamer'),
-                      (_Page.sdr, 'Analog / HDZero'),
+                      (_Page.sdr, 'Analog'),
                       (_Page.about, 'About'),
                     ])
                       Pressable(
@@ -188,16 +188,6 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                 onSelect: (d) => set(sdr.copyWith(diversity: d)),
               ),
             ),
-            _Row(
-              title: 'HDZero format',
-              desc:
-                  'Auto identifies the format on the selected channel. Legacy 720p60, Nano 720, 540p90 and Narrow 540p60 can be forced if Auto guesses wrong.',
-              control: Segmented<String>(
-                options: hdzFormats,
-                selected: sdr.hdzFormat,
-                onSelect: (f) => set(sdr.copyWith(hdzFormat: f)),
-              ),
-            ),
             _Note('If Diagnostics shows dropped frames, turn the More CPU options off first.'),
           ],
         );
@@ -208,8 +198,8 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
           rows: [
             _Note('Spectator display for group FPV flying. Never use it as the pilot\'s flight display.'),
             _Note(
-              'Analog and HDZero reception is Kepyur by Gilang and contributors (github.com/gilankpam/kepyur), '
-              'built on wifi-sdr (snokvist) and devourer (OpenIPC). Nobair builds it unmodified.',
+              'Analog reception is Kepyur by Gilang and contributors (github.com/gilankpam/kepyur), '
+              'built on wifi-sdr (snokvist) and devourer (OpenIPC). Nobair builds it unmodified, without its HDZero part.',
             ),
             _Note(
               'DJI video comes from Cosmostreamer on your Raspberry Pi and is decoded with FFmpeg and Apple VideoToolbox. '

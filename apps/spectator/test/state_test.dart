@@ -2,7 +2,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpv_spectator/src/receiver/models.dart';
-import 'package:fpv_spectator/src/sdr/channels.dart';
 import 'package:fpv_spectator/src/sdr/sdr_models.dart';
 import 'package:fpv_spectator/src/state/sdr_session.dart';
 import 'package:fpv_spectator/src/state/session.dart';
@@ -19,8 +18,8 @@ void main() {
     await n.setLayout(LayoutMode.pip);
     await n.setMainSource(Source.sdr);
     await n.setKeepLastFrame(false);
-    await n.setSdr(const SdrSettings(diversity: Diversity.best, colourFilter: true, hdzFormat: '540p90'));
-    await n.rememberChannel(const ChannelRef(5695, VideoSystem.hdzero));
+    await n.setSdr(const SdrSettings(diversity: Diversity.best, colourFilter: true));
+    await n.rememberChannel(const ChannelRef(5695));
     c1.dispose();
 
     final p = await SharedPreferences.getInstance();
@@ -32,8 +31,7 @@ void main() {
     expect(s.keepLastFrame, isFalse);
     expect(s.sdr.diversity, Diversity.best);
     expect(s.sdr.colourFilter, isTrue);
-    expect(s.sdr.hdzFormat, '540p90');
-    expect(s.lastChannel, const ChannelRef(5695, VideoSystem.hdzero));
+    expect(s.lastChannel, const ChannelRef(5695));
     c2.dispose();
   });
 
@@ -54,7 +52,7 @@ void main() {
     final c = ProviderContainer(overrides: await testOverrides(FakeBackend()));
     final n = c.read(settingsProvider.notifier);
     for (final m in [5658, 5695, 5732, 5769, 5806, 5843, 5695]) {
-      await n.rememberChannel(ChannelRef(m.toDouble(), VideoSystem.analog));
+      await n.rememberChannel(ChannelRef(m.toDouble()));
     }
     final r = c.read(settingsProvider).recent.map((e) => e.mhz.round()).toList();
     expect(r, [5695, 5843, 5806, 5769, 5732]);
@@ -80,13 +78,12 @@ void main() {
     ctl.start();
     expect(sdr.startWatch, isNull, reason: 'no last channel: scan');
     ctl.stop();
-    await c.read(settingsProvider.notifier).rememberChannel(const ChannelRef(5769, VideoSystem.analog));
+    await c.read(settingsProvider.notifier).rememberChannel(const ChannelRef(5769));
     ctl.start();
-    expect(sdr.startWatch, const ChannelRef(5769, VideoSystem.analog));
-    ctl.scan(ScanScope.hdzero);
-    ctl.watch(const ChannelRef(5695, VideoSystem.hdzero));
-    expect(sdr.calls, containsAllInOrder(['scan:hdzero', 'watch:5695:hdzero']));
-    expect(c.read(sdrProvider).scanScope, ScanScope.hdzero);
+    expect(sdr.startWatch, const ChannelRef(5769));
+    ctl.scan();
+    ctl.watch(const ChannelRef(5695));
+    expect(sdr.calls, containsAllInOrder(['scan', 'watch:5695']));
     ctl.stop();
     c.dispose();
   });
@@ -97,7 +94,7 @@ void main() {
     c.read(sdrProvider.notifier).start();
     c.read(sdrProvider.notifier).refresh();
     await Future<void>.delayed(Duration.zero);
-    expect(c.read(settingsProvider).lastChannel, const ChannelRef(5769, VideoSystem.analog));
+    expect(c.read(settingsProvider).lastChannel, const ChannelRef(5769));
     c.read(sdrProvider.notifier).stop();
     c.dispose();
   });
@@ -149,39 +146,16 @@ void main() {
       c.dispose();
     });
 
-    test('a new HDZero format starts tuning over', () async {
-      final hdz = SdrStatus.fromJson({
-        'phase': 'ready',
-        'frames': 300,
-        'ms_since_frame': 20,
-        'radio': {
-          'open': true,
-          'mode': 'watch',
-          'watch': {'kind': 'hdz', 'mhz': 5695.0, 'name': 'R2', 'locked': true, 'fps': 60, 'bars': 4},
-        },
-      });
-      final (c, _) = await setUpSdr(hdz);
-      final ctl = c.read(sdrProvider.notifier);
-      ctl.refresh();
-      expect(c.read(sdrProvider).lockedSinceTune, isTrue);
-      ctl.configure(c.read(settingsProvider).sdr.copyWith(hdzFormat: '540p90'));
-      expect(c.read(sdrProvider).tuning, isTrue);
-      expect(c.read(sdrProvider).lockedSinceTune, isFalse);
-      await Future<void>.delayed(Duration.zero); // let the settings save finish
-      ctl.stop();
-      c.dispose();
-    });
-
     test('picking the channel already watched leaves the radio alone', () async {
       final (c, sdr) = await setUpSdr(sdrLive(mhz: 5917.69, name: 'R8'));
       final ctl = c.read(sdrProvider.notifier);
       ctl.refresh();
-      ctl.watch(const ChannelRef(5917, VideoSystem.analog));
+      ctl.watch(const ChannelRef(5917));
       expect(sdr.calls.where((x) => x.startsWith('watch')), isEmpty);
       expect(c.read(sdrProvider).tuning, isFalse);
       expect(c.read(sdrProvider).lockedSinceTune, isTrue);
-      ctl.watch(const ChannelRef(5917, VideoSystem.hdzero));
-      expect(sdr.calls, contains('watch:5917:hdzero'), reason: 'another system is another channel');
+      ctl.watch(const ChannelRef(5880));
+      expect(sdr.calls, contains('watch:5880'), reason: 'another channel does tune');
       ctl.stop();
       c.dispose();
     });
@@ -199,7 +173,7 @@ void main() {
       sdr.next = sdrLive(mhz: 5880, name: 'R7');
       ctl.refresh();
       expect(c.read(sdrProvider).lockedSinceTune, isTrue);
-      ctl.watch(const ChannelRef(5917, VideoSystem.analog));
+      ctl.watch(const ChannelRef(5917));
       expect(c.read(sdrProvider).tuning, isTrue);
       expect(c.read(sdrProvider).lockedSinceTune, isFalse);
       ctl.stop();

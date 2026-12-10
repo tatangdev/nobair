@@ -4,8 +4,8 @@ import 'package:fpv_spectator/src/sdr/channel_step.dart';
 import 'package:fpv_spectator/src/sdr/channels.dart';
 import 'package:fpv_spectator/src/sdr/sdr_models.dart';
 
-WatchInfo watching(double mhz, [VideoSystem s = VideoSystem.analog]) => WatchInfo(system: s, mhz: mhz);
-Pilot found(double mhz, [VideoSystem s = VideoSystem.analog]) => Pilot(system: s, mhz: mhz);
+WatchInfo watching(double mhz) => WatchInfo(mhz: mhz);
+Pilot found(double mhz) => Pilot(mhz: mhz);
 
 void main() {
   test('without scan results, steps through the band and wraps', () {
@@ -32,14 +32,6 @@ void main() {
       5880,
       reason: 'R8 -> R7',
     );
-  });
-
-  test('HDZero steps only through its channels', () {
-    final c = stepChannel(current: watching(5917, VideoSystem.hdzero), pilots: const [], dir: 1);
-    expect(c?.ref.mhz, 5658);
-    expect(c?.ref.system, VideoSystem.hdzero);
-    final f = stepChannel(current: watching(5760, VideoSystem.hdzero), pilots: const [], dir: 1);
-    expect(f?.ref.mhz, 5800, reason: 'F2 -> F4');
   });
 
   test('with scan results, flips between what is on air, in frequency order', () {
@@ -69,7 +61,7 @@ void main() {
     FpvChannel? picked;
     final seen = <String>[currentBand(c)];
     for (var k = 0; k < 5; k++) {
-      final next = nextBand(current: c, picked: picked)!;
+      final next = nextBand(current: c, picked: picked);
       c = watching(next.ref.mhz);
       picked = next.channel;
       seen.add(channelOf(c, picked: picked)!.name);
@@ -77,15 +69,9 @@ void main() {
     expect(seen, ['R', 'F8', 'E8', 'B8', 'A8', 'R8'], reason: 'F8 is 5880 MHz like R7: the pick tells them apart');
   });
 
-  test('the band button on HDZero only offers R and F2 / F4', () {
-    final f = nextBand(current: watching(5917, VideoSystem.hdzero));
-    expect(f?.ref.mhz, 5760, reason: 'R8 -> F2 (F has no 8 for HDZero)');
-    expect(nextBand(current: watching(5760, VideoSystem.hdzero))?.ref.mhz, 5695, reason: 'F2 -> R2 (same number)');
-  });
-
   test('nothing named watched: band R, and the button goes to F1', () {
     expect(currentBand(null), 'R');
-    expect(nextBand(current: null)?.ref.mhz, 5740);
+    expect(nextBand(current: null).ref.mhz, 5740);
   });
 
   test('stepping from F8 stays in band F, though 5880 MHz is also R7', () {

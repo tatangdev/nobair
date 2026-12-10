@@ -192,7 +192,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(seconds: 1));
     sdr.failNext = 'adapter busy';
-    c.read(sdrProvider.notifier).scan(ScanScope.all);
+    c.read(sdrProvider.notifier).scan();
     await t.pump();
     expect(find.byKey(const ValueKey('channels-error')), findsOneWidget);
     expect(find.text('adapter busy'), findsWidgets);
@@ -383,7 +383,7 @@ void main() {
       await mouse.moveTo(const Offset(700, 450));
       await t.pump(const Duration(milliseconds: 500));
       expect(c.read(settingsProvider).mainSource, Source.dji);
-      await t.tap(find.byTooltip('Show analog / HDZero (X)'));
+      await t.tap(find.byTooltip('Show analog (X)'));
       await t.pump(const Duration(seconds: 1));
       expect(c.read(settingsProvider).mainSource, Source.sdr);
       await mouse.moveTo(const Offset(705, 455));
@@ -418,15 +418,15 @@ void main() {
     expect(find.text('5917 MHz'), findsOneWidget, reason: 'the bar shows the frequency');
     expect(find.text('Analog · R8'), findsOneWidget, reason: 'the badge names the channel');
     await t.tap(find.byKey(const ValueKey('quick-next')));
-    expect(sdr.calls.last, 'watch:5658:analog', reason: 'R8 -> R1 in the band');
+    expect(sdr.calls.last, 'watch:5658', reason: 'R8 -> R1 in the band');
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.byKey(const ValueKey('quick-scan')));
-    expect(sdr.calls.last, startsWith('scan:'));
+    expect(sdr.calls.last, equals('scan'));
     expect(find.descendant(of: find.byKey(const ValueKey('quick-band')), matching: find.text('R')), findsOneWidget);
     sdr.next = sdrLive(mhz: 5917, name: 'R8');
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.byKey(const ValueKey('quick-band')));
-    expect(sdr.calls.last, 'watch:5880:analog', reason: 'R8 -> F8');
+    expect(sdr.calls.last, 'watch:5880', reason: 'R8 -> F8');
     expect(find.byKey(const ValueKey('quick-channels')), findsNothing);
     await t.tap(find.byKey(const ValueKey('quick-channel')));
     await t.pump();

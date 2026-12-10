@@ -31,39 +31,27 @@ external void fpvReceiverStop();
 @Native<Pointer<Uint8> Function()>(symbol: 'fpv_receiver_status_json')
 external Pointer<Uint8> fpvReceiverStatusJson();
 
-// ---- analog / HDZero ----
-@Native<Int32 Function(Double, Int32, Int32, Int32, Pointer<Uint8>, Int32, Pointer<Uint8>, Size)>(
+// ---- analog (Kepyur radio, built without HDZero) ----
+@Native<Int32 Function(Double, Int32, Int32, Int32, Pointer<Uint8>, Size)>(
   symbol: 'fpv_sdr_session_start',
   isLeaf: true,
 )
-external int fpvSdrStart(
-  double watchHz,
-  int watchKind,
-  int diversity,
-  int comb,
-  Pointer<Uint8> hdzFormat,
-  int keepLastFrame,
-  Pointer<Uint8> err,
-  int errLen,
-);
+external int fpvSdrStart(double watchHz, int diversity, int comb, int keepLastFrame, Pointer<Uint8> err, int errLen);
 
 @Native<Void Function()>(symbol: 'fpv_sdr_session_stop')
 external void fpvSdrStop();
 
-@Native<Int32 Function(Int32, Pointer<Uint8>, Size)>(symbol: 'fpv_sdr_session_scan', isLeaf: true)
-external int fpvSdrScan(int systems, Pointer<Uint8> err, int errLen);
+@Native<Int32 Function(Pointer<Uint8>, Size)>(symbol: 'fpv_sdr_session_scan', isLeaf: true)
+external int fpvSdrScan(Pointer<Uint8> err, int errLen);
 
 @Native<Void Function()>(symbol: 'fpv_sdr_session_stop_scan')
 external void fpvSdrStopScan();
 
-@Native<Int32 Function(Double, Int32, Pointer<Uint8>, Size)>(symbol: 'fpv_sdr_session_watch', isLeaf: true)
-external int fpvSdrWatch(double hz, int kind, Pointer<Uint8> err, int errLen);
+@Native<Int32 Function(Double, Pointer<Uint8>, Size)>(symbol: 'fpv_sdr_session_watch', isLeaf: true)
+external int fpvSdrWatch(double hz, Pointer<Uint8> err, int errLen);
 
-@Native<Int32 Function(Int32, Int32, Pointer<Uint8>, Pointer<Uint8>, Size)>(
-  symbol: 'fpv_sdr_session_configure',
-  isLeaf: true,
-)
-external int fpvSdrConfigure(int diversity, int comb, Pointer<Uint8> hdzFormat, Pointer<Uint8> err, int errLen);
+@Native<Int32 Function(Int32, Int32, Pointer<Uint8>, Size)>(symbol: 'fpv_sdr_session_configure', isLeaf: true)
+external int fpvSdrConfigure(int diversity, int comb, Pointer<Uint8> err, int errLen);
 
 @Native<Pointer<Uint8> Function()>(symbol: 'fpv_sdr_session_status_json')
 external Pointer<Uint8> fpvSdrStatusJson();

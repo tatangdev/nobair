@@ -22,8 +22,6 @@ class TuneSheet extends ConsumerStatefulWidget {
 }
 
 class _TuneSheetState extends ConsumerState<TuneSheet> {
-  VideoSystem? _system;
-
   @override
   Widget build(BuildContext context) {
     // Only what the sheet shows, so status polls don't rebuild the grid.
@@ -32,11 +30,10 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
     final current = ref.watch(
       sdrProvider.select((v) {
         final w = v.status.radio?.watch;
-        return w == null ? null : ChannelRef(w.mhz, w.system);
+        return w == null ? null : ChannelRef(w.mhz);
       }),
     );
     final s = ref.watch(settingsProvider);
-    final system = _system ?? current?.system ?? s.lastChannel?.system ?? VideoSystem.analog;
 
     void tune(ChannelRef c, [FpvChannel? channel]) {
       ref.read(sdrProvider.notifier).watch(c, channel: channel);
@@ -67,15 +64,7 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                 ),
               ),
               const SizedBox(width: 16),
-              const Expanded(child: Text('Tune manually · Analog / HDZero receiver', style: T.section)),
-              Text('Video system', style: T.label.copyWith(color: C.text2)),
-              const SizedBox(width: 12),
-              Segmented<VideoSystem>(
-                key: const ValueKey('video-system'),
-                options: const {VideoSystem.analog: 'Analog', VideoSystem.hdzero: 'HDZero'},
-                selected: system,
-                onSelect: (x) => setState(() => _system = x),
-              ),
+              const Expanded(child: Text('Tune manually · Analog receiver', style: T.section)),
             ],
           ),
           const SizedBox(height: 20),
@@ -104,11 +93,7 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(channelLabel(r.mhz), style: T.monoStrong.copyWith(fontSize: 15)),
-                                  const SizedBox(height: 8),
-                                  SystemBadge(label: systemLabel(r.system)),
-                                ],
+                                children: [Text(channelLabel(r.mhz), style: T.monoStrong.copyWith(fontSize: 15))],
                               ),
                             ),
                           ),
@@ -153,12 +138,9 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                                         padding: const EdgeInsets.symmetric(horizontal: 5),
                                         child: _Cell(
                                           channel: c,
-                                          enabled: ready && c.supports(system),
-                                          selected:
-                                              current != null &&
-                                              current.system == system &&
-                                              (current.mhz - c.mhz).abs() < 0.5,
-                                          onTap: () => tune(ChannelRef(c.mhz.toDouble(), system), c),
+                                          enabled: ready,
+                                          selected: current != null && (current.mhz - c.mhz).abs() < 0.5,
+                                          onTap: () => tune(ChannelRef(c.mhz.toDouble()), c),
                                         ),
                                       ),
                                     ),

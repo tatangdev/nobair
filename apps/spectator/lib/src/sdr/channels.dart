@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// 5.8 GHz FPV channel table (bands R, F, E, B, A; channels 1–8), as in
-/// Kepyur's manual-tune grid. HDZero uses R1–R8 plus F2 and F4.
+/// Kepyur's manual-tune grid.
 library;
-
-enum VideoSystem { analog, hdzero }
 
 class FpvChannel {
   const FpvChannel(this.band, this.number, this.mhz);
@@ -12,7 +10,6 @@ class FpvChannel {
   final int mhz;
   String get name => '$band$number';
   double get hz => mhz * 1e6;
-  bool supports(VideoSystem s) => s == VideoSystem.analog || band == 'R' || name == 'F2' || name == 'F4';
 }
 
 const bandOrder = ['R', 'F', 'E', 'B', 'A'];

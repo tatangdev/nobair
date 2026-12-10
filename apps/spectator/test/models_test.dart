@@ -27,14 +27,13 @@ void main() {
     expect(s.pixelFormat, 'BGRA');
   });
 
-  test('parses analog/HDZero session JSON incl. Kepyur radio status', () {
+  test('parses analog session JSON incl. Kepyur radio status', () {
     final s = SdrStatus.fromJson({
       'phase': 'ready',
       'frames': 12,
       'ms_since_frame': 5,
       'width': 960,
       'height': 720,
-      'kind': 'hdz',
       'rendered_fps': 59.5,
       'radio': {
         'mode': 'scan',
@@ -42,18 +41,17 @@ void main() {
         'scan_steps': 37,
         'freq_hz': 5832e6,
         'pilots': [
-          {'kind': 'hdz', 'mhz': 5695.0, 'name': 'R2', 'std': '', 'bars': 4, 'evm': -20, 'age_s': 1},
+          {'kind': 'analog', 'mhz': 5695.0, 'name': 'R2', 'std': 'PAL', 'bars': 4, 'snr': 20, 'age_s': 1},
           {'kind': 'analog', 'mhz': 5769.0, 'name': 'R4', 'std': 'NTSC', 'bars': 3, 'snr': 11, 'age_s': 0},
         ],
       },
     });
     expect(s.phase, SdrPhase.ready);
-    expect(s.system, VideoSystem.hdzero);
     expect(s.renderedFps, 59.5);
     expect(s.aspectRatio, closeTo(4 / 3, 1e-9));
     expect(s.radio!.scanning, isTrue);
     expect(s.radio!.pilots, hasLength(2));
-    expect(s.radio!.pilots.first.systemLabel, 'HDZero');
+    expect(s.radio!.pilots.first.systemLabel, 'PAL');
     expect(s.radio!.pilots.last.systemLabel, 'NTSC');
     expect(s.radio!.pilots.last.label, 'R4 · 5769 MHz');
   });
@@ -70,15 +68,18 @@ void main() {
     expect(nearestChannel(5769.4)!.name, 'R4');
     expect(nearestChannel(5500), isNull);
     expect(channelLabel(5695), 'R2 · 5695 MHz');
-    final hdz = allChannels.where((c) => c.supports(VideoSystem.hdzero)).map((c) => c.name).toSet();
-    expect(hdz, {'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'F2', 'F4'});
   });
 
   test('ChannelRef equality and json round trip', () {
-    const a = ChannelRef(5769, VideoSystem.analog);
-    expect(a == const ChannelRef(5769.2, VideoSystem.analog), isTrue);
-    expect(a == const ChannelRef(5769, VideoSystem.hdzero), isFalse);
+    const a = ChannelRef(5769);
+    expect(a == const ChannelRef(5769.2), isTrue);
+    expect(a == const ChannelRef(5800), isFalse);
     expect(ChannelRef.fromJson(a.toJson()), a);
+    expect(
+      ChannelRef.fromJson({'mhz': 5695.0, 'system': 'hdzero'}),
+      isNull,
+      reason: 'a saved HDZero channel is dropped',
+    );
   });
 
   test('field validation', () {

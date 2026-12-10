@@ -3,15 +3,14 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import '../core/native.dart';
-import 'channels.dart';
 import 'sdr_models.dart';
 
-/// Analog / HDZero receiver control plane (Kepyur radio in the core).
+/// Analog receiver control plane (Kepyur radio in the core, built without HDZero).
 abstract interface class SdrBackend {
   /// Returns at once; the adapter opens in the background (phase opening).
   void start(SdrSettings settings, {ChannelRef? watch, required bool keepLastFrame});
   void stop();
-  void scan(ScanScope scope);
+  void scan();
   void stopScan();
   void watch(ChannelRef channel);
   void configure(SdrSettings settings);
@@ -24,7 +23,6 @@ class FfiSdrBackend implements SdrBackend {
     Diversity.combine => 1,
     Diversity.best => 2,
   };
-  static int _kind(VideoSystem s) => s == VideoSystem.hdzero ? 1 : 0;
 
   void _check(int rc, Uint8List err) {
     if (rc != 0) throw NativeException(fromCBuffer(err));
@@ -33,14 +31,11 @@ class FfiSdrBackend implements SdrBackend {
   @override
   void start(SdrSettings s, {ChannelRef? watch, required bool keepLastFrame}) {
     final err = Uint8List(512);
-    final fmt = cString(s.hdzFormat);
     _check(
       fpvSdrStart(
         watch?.hz ?? 0,
-        watch == null ? 0 : _kind(watch.system),
         _div(s.diversity),
         s.colourFilter ? 1 : 0,
-        fmt.address,
         keepLastFrame ? 1 : 0,
         err.address,
         err.length,
@@ -53,9 +48,9 @@ class FfiSdrBackend implements SdrBackend {
   void stop() => fpvSdrStop();
 
   @override
-  void scan(ScanScope scope) {
+  void scan() {
     final err = Uint8List(512);
-    _check(fpvSdrScan(scope.code, err.address, err.length), err);
+    _check(fpvSdrScan(err.address, err.length), err);
   }
 
   @override
@@ -64,14 +59,13 @@ class FfiSdrBackend implements SdrBackend {
   @override
   void watch(ChannelRef c) {
     final err = Uint8List(512);
-    _check(fpvSdrWatch(c.hz, _kind(c.system), err.address, err.length), err);
+    _check(fpvSdrWatch(c.hz, err.address, err.length), err);
   }
 
   @override
   void configure(SdrSettings s) {
     final err = Uint8List(512);
-    final fmt = cString(s.hdzFormat);
-    _check(fpvSdrConfigure(_div(s.diversity), s.colourFilter ? 1 : 0, fmt.address, err.address, err.length), err);
+    _check(fpvSdrConfigure(_div(s.diversity), s.colourFilter ? 1 : 0, err.address, err.length), err);
   }
 
   @override

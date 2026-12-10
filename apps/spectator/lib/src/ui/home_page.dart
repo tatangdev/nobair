@@ -25,7 +25,7 @@ import 'widgets.dart';
 
 /// Development aids, off unless passed with --dart-define:
 ///   FPV_AUTOSTART=true      start the DJI receiver at launch
-///   FPV_AUTOSTART_SDR=true  start the analog / HDZero receiver at launch
+///   FPV_AUTOSTART_SDR=true  start the analog receiver at launch
 ///   FPV_STATUS_LOG=true     print both sources' status once per second
 const _autoStart = bool.fromEnvironment('FPV_AUTOSTART');
 const _autoStartSdr = bool.fromEnvironment('FPV_AUTOSTART_SDR');
@@ -266,7 +266,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       },
       onSwap: swappable ? () => ref.read(settingsProvider.notifier).swap() : null,
       swapTooltip: spec.kind == LayoutKind.single
-          ? 'Show ${x.other == Source.dji ? 'DJI' : 'analog / HDZero'} (X)'
+          ? 'Show ${x.other == Source.dji ? 'DJI' : 'analog'} (X)'
           : 'Swap feeds (X)',
       // this feed alone, fullscreen (as F or a double-click); nothing to show while it is off
       onFullScreen: stateOf(x).running ? () => focus == x ? _exitFocus() : _enterFocus(x) : null,

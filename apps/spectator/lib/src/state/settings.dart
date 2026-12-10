@@ -91,7 +91,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   static const _kKeep = 'video.keepLastFrame';
   static const _kDiv = 'sdr.diversity';
   static const _kComb = 'sdr.colourFilter';
-  static const _kHdz = 'sdr.hdzFormat';
   static const _kRecent = 'sdr.recent';
 
   SharedPreferences get _p => ref.read(sharedPreferencesProvider);
@@ -118,7 +117,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
         recent = (jsonDecode(raw) as List).map(ChannelRef.fromJson).whereType<ChannelRef>().take(maxRecent).toList();
       } catch (_) {}
     }
-    final fmt = p.getString(_kHdz);
     return AppSettings(
       receiver: ReceiverSettings(
         port: (port != null && port >= 1 && port <= 65535) ? port : ReceiverSettings.defaultPort,
@@ -129,7 +127,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
       sdr: SdrSettings(
         diversity: byName(Diversity.values, p.getString(_kDiv), Diversity.combine),
         colourFilter: p.getBool(_kComb) ?? false,
-        hdzFormat: hdzFormats.containsKey(fmt) ? fmt! : 'auto',
       ),
       layout: byName(LayoutMode.values, p.getString(_kLayout), LayoutMode.sideBySide),
       mainSource: byName(Source.values, p.getString(_kMain), Source.dji),
@@ -153,7 +150,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(sdr: s);
     await _p.setString(_kDiv, s.diversity.name);
     await _p.setBool(_kComb, s.colourFilter);
-    await _p.setString(_kHdz, s.hdzFormat);
   }
 
   Future<void> setLayout(LayoutMode m) async {

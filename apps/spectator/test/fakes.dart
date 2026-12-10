@@ -60,13 +60,13 @@ class FakeSdr implements SdrBackend {
   }
 
   @override
-  void scan(ScanScope scope) {
+  void scan() {
     final f = failNext;
     if (f != null) {
       failNext = null;
       throw NativeException(f);
     }
-    calls.add('scan:${scope.name}');
+    calls.add('scan');
   }
 
   @override
@@ -78,7 +78,7 @@ class FakeSdr implements SdrBackend {
       failNext = null;
       throw NativeException(f);
     }
-    calls.add('watch:${channel.mhz.round()}:${channel.system.name}');
+    calls.add('watch:${channel.mhz.round()}');
   }
 
   @override

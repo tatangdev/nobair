@@ -12,9 +12,8 @@ import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Kepyur-style channel list for the analog / HDZero receiver: one scan for
-/// both systems, live progress, found pilots with system and signal, the
-/// last used channel pinned on top, and a way to tune manually.
+/// Kepyur-style channel list for the analog receiver: one scan, live progress, found pilots with their
+/// standard and signal, the last used channel pinned on top, and a way to tune manually.
 class ChannelsPanel extends ConsumerWidget {
   const ChannelsPanel({super.key});
 
@@ -84,7 +83,7 @@ class ChannelsPanel extends ConsumerWidget {
                 children: [
                   Text(
                     !v.running
-                        ? 'The analog / HDZero receiver is not running.'
+                        ? 'The analog receiver is not running.'
                         : v.phase == SdrPhase.opening
                         ? 'Opening the USB adapter…'
                         : v.statusError ?? 'Receiver not ready.',
@@ -104,18 +103,6 @@ class ChannelsPanel extends ConsumerWidget {
             )
           else ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Segmented<ScanScope>(
-                  key: const ValueKey('scan-scope'),
-                  options: {for (final x in ScanScope.values) x: x.label},
-                  selected: v.scanScope,
-                  onSelect: ctl.scan,
-                ),
-              ),
-            ),
-            Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 16, 16),
               child: r != null && r.scanning
                   ? Row(
@@ -127,10 +114,7 @@ class ChannelsPanel extends ConsumerWidget {
                               Row(
                                 children: [
                                   Expanded(
-                                    child: Text(
-                                      'Scanning · ${v.scanScope.label}',
-                                      style: T.mono.copyWith(fontWeight: FontWeight.w700),
-                                    ),
+                                    child: Text('Scanning', style: T.mono.copyWith(fontWeight: FontWeight.w700)),
                                   ),
                                   if (r.scanStep != null && r.scanSteps != null)
                                     Text('step ${r.scanStep! + 1} of ${r.scanSteps}', style: T.monoValue),
@@ -163,11 +147,11 @@ class ChannelsPanel extends ConsumerWidget {
                     )
                   : AppButton(
                       key: const ValueKey('scan-button'),
-                      label: 'Scan ${v.scanScope.label.toLowerCase()}',
+                      label: 'Scan',
                       icon: Icons.search,
                       kind: ButtonKind.primary,
                       expand: true,
-                      onPressed: () => ctl.scan(v.scanScope),
+                      onPressed: ctl.scan,
                     ),
             ),
           ],
@@ -177,10 +161,9 @@ class ChannelsPanel extends ConsumerWidget {
                 children: [
                   if (last != null)
                     _ChannelRow(
-                      key: ValueKey('last-${last.system.name}-${last.mhz.round()}'),
+                      key: ValueKey('last-${last.mhz.round()}'),
                       ref: last,
                       label: channelLabel(last.mhz),
-                      system: systemLabel(last.system),
                       bars: pilots.where((p) => p.ref == last).map((p) => p.bars).firstOrNull ?? 0,
                       status: watching == last ? 'Watching' : '',
                       lastUsed: true,
@@ -189,7 +172,7 @@ class ChannelsPanel extends ConsumerWidget {
                   for (final (i, p) in pilots.indexed)
                     _ChannelRow(
                       // stable key: only new pilots animate in
-                      key: ValueKey('pilot-${p.system.name}-${p.mhz.round()}'),
+                      key: ValueKey('pilot-${p.mhz.round()}'),
                       delay: staggerFor(i + 1),
                       ref: p.ref,
                       label: p.label,
@@ -269,14 +252,12 @@ class _ChannelsView {
     required this.error,
     required this.phase,
     required this.statusError,
-    required this.scanScope,
     required this.radio,
   });
   final bool running;
   final String? error;
   final SdrPhase phase;
   final String? statusError;
-  final ScanScope scanScope;
   final _RadioView? radio;
 
   static _ChannelsView of(SdrView v) {
@@ -287,7 +268,6 @@ class _ChannelsView {
       error: v.error,
       phase: v.status.phase,
       statusError: v.status.error,
-      scanScope: v.scanScope,
       radio: r == null
           ? null
           : _RadioView(
@@ -296,7 +276,7 @@ class _ChannelsView {
               scanStep: r.scanStep,
               scanSteps: r.scanSteps,
               freqHz: r.scanning ? r.freqHz : 0,
-              watching: w == null ? null : ChannelRef(w.mhz, w.system),
+              watching: w == null ? null : ChannelRef(w.mhz),
               pilots: r.pilots,
             ),
     );
@@ -309,10 +289,9 @@ class _ChannelsView {
       other.error == error &&
       other.phase == phase &&
       other.statusError == statusError &&
-      other.scanScope == scanScope &&
       other.radio == radio;
   @override
-  int get hashCode => Object.hash(running, error, phase, statusError, scanScope, radio);
+  int get hashCode => Object.hash(running, error, phase, statusError, radio);
 }
 
 class _ChannelRow extends StatelessWidget {
@@ -321,7 +300,7 @@ class _ChannelRow extends StatelessWidget {
     this.delay = Duration.zero,
     required this.ref,
     required this.label,
-    required this.system,
+    this.system = '',
     required this.bars,
     required this.status,
     required this.onTap,
@@ -329,6 +308,8 @@ class _ChannelRow extends StatelessWidget {
   });
   final ChannelRef ref;
   final String label;
+
+  /// The analog standard (PAL / NTSC), when known; nothing for plain "Analog".
   final String system;
   final int bars;
   final String status;
@@ -365,8 +346,11 @@ class _ChannelRow extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        SystemBadge(label: system),
-                        if (status.isNotEmpty) ...[const SizedBox(width: 8), Text(status, style: T.caption)],
+                        if (system.isNotEmpty && system != 'Analog') ...[
+                          SystemBadge(label: system),
+                          const SizedBox(width: 8),
+                        ],
+                        if (status.isNotEmpty) Text(status, style: T.caption),
                       ],
                     ),
                   ],

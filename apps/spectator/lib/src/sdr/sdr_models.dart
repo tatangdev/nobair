@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// Analog / HDZero receiver models: our session JSON plus Kepyur's radio
+/// Analog receiver models: our session JSON plus Kepyur's radio
 /// status under "radio" (native/sdr, Kepyur radio.cpp status_json).
 library;
 
@@ -7,66 +7,42 @@ import 'channels.dart';
 
 enum Diversity { one, combine, best }
 
-enum ScanScope { all, analog, hdzero }
-
-extension ScanScopeCode on ScanScope {
-  int get code => switch (this) {
-    ScanScope.analog => 1,
-    ScanScope.hdzero => 2,
-    ScanScope.all => 3,
-  };
-  String get label => switch (this) {
-    ScanScope.all => 'All',
-    ScanScope.analog => 'Analog',
-    ScanScope.hdzero => 'HDZero',
-  };
-}
-
-/// HDZero formats as Kepyur names them.
-const hdzFormats = <String, String>{
-  'auto': 'Auto',
-  'legacy': 'Legacy',
-  '720p60': 'Nano 720',
-  '540p90': '540p90',
-  '540p60': 'Narrow 540p60',
-};
-
+/// An analog channel by its frequency.
 class ChannelRef {
-  const ChannelRef(this.mhz, this.system);
+  const ChannelRef(this.mhz);
   final double mhz;
-  final VideoSystem system;
   double get hz => mhz * 1e6;
   String get label => channelLabel(mhz);
 
-  Map<String, Object> toJson() => {'mhz': mhz, 'system': system.name};
+  Map<String, Object> toJson() => {'mhz': mhz};
+
+  /// Null for anything that is not an analog channel (a saved HDZero one from before 2026-12-10 included).
   static ChannelRef? fromJson(Object? j) {
     if (j is! Map) return null;
     final m = (j['mhz'] as num?)?.toDouble();
-    if (m == null) return null;
-    return ChannelRef(m, j['system'] == 'hdzero' ? VideoSystem.hdzero : VideoSystem.analog);
+    if (m == null || j['system'] == 'hdzero') return null;
+    return ChannelRef(m);
   }
 
   @override
-  bool operator ==(Object other) => other is ChannelRef && (other.mhz - mhz).abs() < 0.5 && other.system == system;
+  bool operator ==(Object other) => other is ChannelRef && (other.mhz - mhz).abs() < 0.5;
   @override
-  int get hashCode => Object.hash(mhz.round(), system);
+  int get hashCode => mhz.round().hashCode;
 }
 
 class Pilot {
-  const Pilot({required this.system, required this.mhz, this.name = '', this.std = '', this.bars = 0, this.ageS = 0});
-  final VideoSystem system;
+  const Pilot({required this.mhz, this.name = '', this.std = '', this.bars = 0, this.ageS = 0});
   final double mhz;
   final String name;
-  final String std; // NTSC / PAL for analog, "" for HDZero
+  final String std; // NTSC / PAL
   final int bars; // 1..4
   final int ageS;
 
-  ChannelRef get ref => ChannelRef(mhz, system);
+  ChannelRef get ref => ChannelRef(mhz);
   String get label => name.isNotEmpty ? '$name · ${mhz.round()} MHz' : channelLabel(mhz);
-  String get systemLabel => system == VideoSystem.hdzero ? 'HDZero' : (std.isEmpty || std == '?' ? 'Analog' : std);
+  String get systemLabel => std.isEmpty || std == '?' ? 'Analog' : std;
 
   factory Pilot.fromJson(Map<String, Object?> j) => Pilot(
-    system: j['kind'] == 'hdz' ? VideoSystem.hdzero : VideoSystem.analog,
     mhz: (j['mhz'] as num?)?.toDouble() ?? 0,
     name: j['name'] as String? ?? '',
     std: j['std'] as String? ?? '',
@@ -78,19 +54,13 @@ class Pilot {
   // and is not displayed, so it must not rebuild the list.
   @override
   bool operator ==(Object other) =>
-      other is Pilot &&
-      other.system == system &&
-      other.mhz == mhz &&
-      other.name == name &&
-      other.std == std &&
-      other.bars == bars;
+      other is Pilot && other.mhz == mhz && other.name == name && other.std == std && other.bars == bars;
   @override
-  int get hashCode => Object.hash(system, mhz, name, std, bars);
+  int get hashCode => Object.hash(mhz, name, std, bars);
 }
 
 class WatchInfo {
   const WatchInfo({
-    required this.system,
     required this.mhz,
     this.name = '',
     this.locked = false,
@@ -101,7 +71,6 @@ class WatchInfo {
     this.dropped = 0,
     this.usb = 'ok',
   });
-  final VideoSystem system;
   final double mhz;
   final String name;
   final bool locked;
@@ -113,7 +82,6 @@ class WatchInfo {
   final String usb;
 
   factory WatchInfo.fromJson(Map<String, Object?> j) => WatchInfo(
-    system: j['kind'] == 'hdz' ? VideoSystem.hdzero : VideoSystem.analog,
     mhz: (j['mhz'] as num?)?.toDouble() ?? 0,
     name: j['name'] as String? ?? '',
     locked: j['locked'] == true,
@@ -198,7 +166,6 @@ class SdrStatus {
     this.msSinceFrame,
     this.width,
     this.height,
-    this.system,
     this.rendered = 0,
     this.renderedFps,
     this.keepLastFrame,
@@ -213,7 +180,6 @@ class SdrStatus {
   final int? msSinceFrame;
   final int? width;
   final int? height;
-  final VideoSystem? system;
   final int rendered;
 
   /// Frames the screen actually took per second (not decoder output).
@@ -239,11 +205,6 @@ class SdrStatus {
     msSinceFrame: (j['ms_since_frame'] as num?)?.toInt(),
     width: (j['width'] as num?)?.toInt(),
     height: (j['height'] as num?)?.toInt(),
-    system: switch (j['kind']) {
-      'analog' => VideoSystem.analog,
-      'hdz' => VideoSystem.hdzero,
-      _ => null,
-    },
     rendered: (j['rendered'] as num?)?.toInt() ?? 0,
     renderedFps: (j['rendered_fps'] as num?)?.toDouble(),
     keepLastFrame: j['keep_last_frame'] as bool?,
@@ -252,14 +213,10 @@ class SdrStatus {
 }
 
 class SdrSettings {
-  const SdrSettings({this.diversity = Diversity.combine, this.colourFilter = false, this.hdzFormat = 'auto'});
+  const SdrSettings({this.diversity = Diversity.combine, this.colourFilter = false});
   final Diversity diversity;
   final bool colourFilter;
-  final String hdzFormat;
 
-  SdrSettings copyWith({Diversity? diversity, bool? colourFilter, String? hdzFormat}) => SdrSettings(
-    diversity: diversity ?? this.diversity,
-    colourFilter: colourFilter ?? this.colourFilter,
-    hdzFormat: hdzFormat ?? this.hdzFormat,
-  );
+  SdrSettings copyWith({Diversity? diversity, bool? colourFilter}) =>
+      SdrSettings(diversity: diversity ?? this.diversity, colourFilter: colourFilter ?? this.colourFilter);
 }

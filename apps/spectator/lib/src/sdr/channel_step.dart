@@ -17,26 +17,24 @@ FpvChannel? channelOf(WatchInfo? current, {FpvChannel? picked}) {
   return nearestChannel(current.mhz);
 }
 
-ChannelPick _named(FpvChannel c, VideoSystem sys) => (ref: ChannelRef(c.mhz.toDouble(), sys), channel: c);
+ChannelPick _named(FpvChannel c) => (ref: ChannelRef(c.mhz.toDouble()), channel: c);
 
 /// The channel one step from [current] in direction [dir] (+1 next, -1 previous), wrapping around.
 ///
 /// With channels found by a scan ([pilots]), steps through those, in frequency order, so ‹ › flips between
-/// the transmitters actually on air. Without, steps through [current]'s band (R1…R8, F1…F8, …), for the
-/// system watched: HDZero only has R1–R8, F2 and F4. Nothing watched yet: the first channel of the list.
+/// the transmitters actually on air. Without, steps through [current]'s band (R1…R8, F1…F8, …). Nothing
+/// watched yet: the first channel of the list.
 ChannelPick? stepChannel({
   required WatchInfo? current,
   required List<Pilot> pilots,
   required int dir,
   FpvChannel? picked,
-  VideoSystem system = VideoSystem.analog,
 }) {
-  final sys = current?.system ?? system;
   if (pilots.isNotEmpty) {
     final list = [...pilots]..sort((a, b) => a.mhz.compareTo(b.mhz));
     ChannelPick found(Pilot p) => (ref: p.ref, channel: null);
     if (current == null) return found(list.first);
-    final i = list.indexWhere((p) => p.system == current.system && (p.mhz - current.mhz).abs() < sameChannelMhz);
+    final i = list.indexWhere((p) => (p.mhz - current.mhz).abs() < sameChannelMhz);
     if (i >= 0) {
       if (list.length == 1) return null; // the only one found is the one on screen
       return found(list[(i + dir) % list.length]);
@@ -46,28 +44,19 @@ ChannelPick? stepChannel({
     return found(ahead.isNotEmpty ? ahead.first : (dir > 0 ? list.first : list.last));
   }
   final here = channelOf(current, picked: picked);
-  var channels = band(here?.band ?? 'R').where((c) => c.supports(sys)).toList();
-  if (channels.isEmpty) channels = band('R'); // (HDZero has no channels in E, B or A)
-  if (here == null) return _named(channels.first, sys);
+  final channels = band(here?.band ?? 'R');
+  if (here == null) return _named(channels.first);
   final i = channels.indexWhere((c) => c.name == here.name);
-  return _named(channels[((i < 0 ? 0 : i) + dir) % channels.length], sys);
+  return _named(channels[((i < 0 ? 0 : i) + dir) % channels.length]);
 }
 
 /// The band of the channel being watched ('R' when nothing named is watched).
 String currentBand(WatchInfo? current, {FpvChannel? picked}) => channelOf(current, picked: picked)?.band ?? 'R';
 
 /// The same channel number in the next band (R → F → E → B → A → R), as a VTX or goggles band button does.
-/// Skips bands with no channel for the system watched; in a band without that number (HDZero's F2 and F4),
-/// its first channel. Null when there is no other band (never for analog).
-ChannelPick? nextBand({required WatchInfo? current, FpvChannel? picked, VideoSystem system = VideoSystem.analog}) {
-  final sys = current?.system ?? system;
+ChannelPick nextBand({required WatchInfo? current, FpvChannel? picked}) {
   final here = channelOf(current, picked: picked);
   final number = here?.number ?? 1;
-  final from = bandOrder.indexOf(here?.band ?? 'R');
-  for (var k = 1; k < bandOrder.length; k++) {
-    final channels = band(bandOrder[(from + k) % bandOrder.length]).where((c) => c.supports(sys)).toList();
-    if (channels.isEmpty) continue;
-    return _named(channels.firstWhere((c) => c.number == number, orElse: () => channels.first), sys);
-  }
-  return null;
+  final next = bandOrder[(bandOrder.indexOf(here?.band ?? 'R') + 1) % bandOrder.length];
+  return _named(band(next).firstWhere((c) => c.number == number));
 }

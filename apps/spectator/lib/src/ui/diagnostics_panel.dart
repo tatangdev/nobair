@@ -97,7 +97,7 @@ class DiagnosticsPanel extends ConsumerWidget {
       ),
       ('Mode', r?.mode ?? '—'),
       ('Channel', w == null ? '—' : channelLabel(w.mhz)),
-      ('System', w == null ? '—' : (w.system.name == 'hdzero' ? 'HDZero' : (r?.std ?? 'Analog'))),
+      ('System', w == null ? '—' : (r?.std ?? 'Analog')),
       ('Locked', w == null ? '—' : (w.locked ? 'yes' : 'no')),
       ('Signal', w == null ? '—' : '${w.bars}/4'),
       if ((r?.antSnrDb ?? const []).isNotEmpty)

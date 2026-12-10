@@ -24,7 +24,6 @@ abstract final class C {
   static const accentSubtle = Color(0xFF14293A);
   static const onAccent = Color(0xFF0A0B0D);
   static const selected = Color(0xFFF2F4F7);
-  static const hdzero = Color(0xFFB794F6);
   static const overlay = Color(0x99000000); // black 60 % on video
 }
 

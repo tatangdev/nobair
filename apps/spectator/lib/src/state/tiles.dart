@@ -196,13 +196,13 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
   }
 }
 
-/// System and channel, once: "Analog · R8" (the name says the frequency), or the frequency when it is no named
+/// The channel, once: "Analog · R8" (the name says the frequency), or the frequency when it is no named
 /// channel. [picked] tells R7 from F8 (both 5880 MHz).
 String _sdrBadge(SdrStatus s, {FpvChannel? picked}) {
   final w = s.radio?.watch;
-  if (w == null) return 'Analog / HDZero';
+  if (w == null) return 'Analog';
   final c = channelOf(w, picked: picked);
-  return '${w.system == VideoSystem.hdzero ? 'HDZero' : 'Analog'} · ${c?.name ?? '${w.mhz.round()} MHz'}';
+  return 'Analog · ${c?.name ?? '${w.mhz.round()} MHz'}';
 }
 
 /// Link details (SNR per antenna, latency, analog standard) are in Diagnostics, not on the video.
@@ -214,7 +214,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame}) {
     return TileView(
       source: Source.sdr,
       state: v.error != null ? TileState.error : TileState.off,
-      badge: 'Analog / HDZero',
+      badge: 'Analog',
       title: v.error != null ? 'Receiver error' : 'Not started',
       message: v.error ?? 'Switch it on above to open the USB adapter',
       startable: true,
@@ -227,7 +227,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame}) {
       return const TileView(
         source: Source.sdr,
         state: TileState.opening,
-        badge: 'Analog / HDZero',
+        badge: 'Analog',
         title: 'Starting receiver',
         message: 'Opening the USB adapter · about 5 s',
       );
@@ -235,7 +235,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame}) {
       return TileView(
         source: Source.sdr,
         state: TileState.error,
-        badge: 'Analog / HDZero',
+        badge: 'Analog',
         title: 'Receiver error',
         message: s.error ?? 'Unknown error.',
         startable: true,
@@ -252,7 +252,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame}) {
       badge: badge,
       title: 'Scanning',
       message:
-          'Looking for analog and HDZero on 5.8 GHz'
+          'Looking for analog video on 5.8 GHz'
           '${step != null && steps != null ? ' · step ${step + 1} of $steps' : ''}',
       showVideo: keepLastFrame && s.frames > 0,
       dimVideo: true,
@@ -323,7 +323,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame}) {
     state: TileState.waiting,
     badge: badge,
     title: 'Waiting for video',
-    message: 'No ${w.system == VideoSystem.hdzero ? 'HDZero' : 'analog'} signal on this channel yet',
+    message: 'No analog signal on this channel yet',
   );
 }
 

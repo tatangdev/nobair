@@ -32,7 +32,7 @@ class _QuickView {
     );
   }
 
-  String? get _key => watch == null ? null : '${watch!.system.name}:${watch!.mhz}';
+  double? get _key => watch?.mhz;
 
   @override
   bool operator ==(Object other) =>
@@ -46,7 +46,7 @@ class _QuickView {
   int get hashCode => Object.hash(ready, scanning, _key, picked?.name, Object.hashAll(pilots));
 }
 
-/// Quick controls on the analog / HDZero tile, also in fullscreen: scan, previous / next channel, the channel
+/// Quick controls on the analog tile, also in fullscreen: scan, previous / next channel, the channel
 /// (opens the list) and the band. ‹ › step through what the last scan found, else through the current band;
 /// the band button keeps the channel number (R8 → F8).
 class SdrQuickBar extends ConsumerWidget {
@@ -82,7 +82,7 @@ class SdrQuickBar extends ConsumerWidget {
             icon: v.scanning ? Icons.stop_rounded : Icons.radar,
             tooltip: v.scanning ? 'Stop scan' : 'Scan',
             style: IconButtonStyle.overlay,
-            onPressed: v.scanning ? ctl.stopScan : () => ctl.scan(ref.read(sdrProvider).scanScope),
+            onPressed: v.scanning ? ctl.stopScan : ctl.scan,
           ),
           const SizedBox(width: 6),
           AppIconButton(

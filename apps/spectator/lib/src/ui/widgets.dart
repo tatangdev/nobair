@@ -7,7 +7,6 @@ library;
 
 import 'package:flutter/material.dart';
 
-import '../sdr/channels.dart';
 import '../state/settings.dart';
 import '../state/tiles.dart';
 import 'motion.dart';
@@ -344,26 +343,20 @@ class StatusPill extends StatelessWidget {
   );
 }
 
+/// The analog standard of a channel (PAL, NTSC).
 class SystemBadge extends StatelessWidget {
   const SystemBadge({super.key, required this.label});
-  final String label; // HDZero | NTSC | PAL | Analog
+  final String label; // NTSC | PAL
   @override
-  Widget build(BuildContext context) {
-    final hdz = label == 'HDZero';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: hdz ? C.hdzero : null,
-        borderRadius: BorderRadius.circular(5),
-        border: hdz ? null : Border.all(color: C.text2, width: 1.5),
-      ),
-      child: Text(label, style: T.monoBadge.copyWith(color: hdz ? C.canvas : C.text)),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(5),
+      border: Border.all(color: C.text2, width: 1.5),
+    ),
+    child: Text(label, style: T.monoBadge.copyWith(color: C.text)),
+  );
 }
-
-String systemLabel(VideoSystem s, [String? std]) =>
-    s == VideoSystem.hdzero ? 'HDZero' : (std == null || std.isEmpty || std == '?' ? 'Analog' : std);
 
 class SignalBars extends StatelessWidget {
   const SignalBars({super.key, required this.level});

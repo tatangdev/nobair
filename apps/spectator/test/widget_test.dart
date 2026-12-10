@@ -146,7 +146,7 @@ void main() {
     final sdr = FakeSdr()
       ..next = sdrLive(
         pilots: [
-          {'kind': 'hdz', 'mhz': 5695.0, 'name': 'R2', 'std': '', 'bars': 4, 'age_s': 0},
+          {'kind': 'analog', 'mhz': 5695.0, 'name': 'R2', 'std': 'NTSC', 'bars': 4, 'age_s': 0},
           {'kind': 'analog', 'mhz': 5800.0, 'name': 'F4', 'std': 'PAL', 'bars': 1, 'age_s': 0},
         ],
       );
@@ -156,28 +156,26 @@ void main() {
     await openPanel(t, c, Panel.channels);
     expect(find.byKey(const ValueKey('channels-panel')), findsOneWidget);
     expect(find.text('R2 · 5695 MHz'), findsOneWidget);
-    expect(find.text('HDZero'), findsWidgets);
+    expect(find.text('NTSC'), findsOneWidget);
     expect(find.text('PAL'), findsOneWidget);
     await t.tap(find.text('R2 · 5695 MHz'));
     await t.pump(const Duration(seconds: 1));
-    expect(sdr.calls, contains('watch:5695:hdzero'));
+    expect(sdr.calls, contains('watch:5695'));
     expect(c.read(panelProvider), Panel.none);
     await stopAll(t, c);
   });
 
-  testWidgets('tune manually dims channels HDZero cannot use', (t) async {
+  testWidgets('tune manually has every channel and no video-system choice', (t) async {
     final sdr = FakeSdr()..next = sdrLive();
     final c = await pump(t, FakeBackend(), sdr: sdr);
     c.read(sdrProvider.notifier).start();
     await settle(t, c);
     await openPanel(t, c, Panel.tune);
-    await t.tap(find.text('HDZero').first);
-    await t.pump(const Duration(seconds: 1));
-    final e1 = t.widget<InkWell>(find.byKey(const ValueKey('cell-E1')));
-    expect(e1.onTap, isNull);
-    await t.tap(find.byKey(const ValueKey('cell-F2')));
+    expect(find.byKey(const ValueKey('video-system')), findsNothing);
+    expect(find.text('HDZero'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('cell-E1')));
     await t.pump();
-    expect(sdr.calls, contains('watch:5760:hdzero'));
+    expect(sdr.calls, contains('watch:5705'));
     await stopAll(t, c);
   });
 
@@ -231,7 +229,7 @@ void main() {
     c.read(sdrProvider.notifier).start();
     await settle(t, c);
     await openPanel(t, c, Panel.settings);
-    await t.tap(find.text('Analog / HDZero').last);
+    await t.tap(find.descendant(of: find.byKey(const ValueKey('settings-sheet')), matching: find.text('Analog')).last);
     await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Best'));
     await t.pump(const Duration(seconds: 1));
