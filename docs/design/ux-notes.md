@@ -67,7 +67,7 @@ Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is giti
 | 01  | Side by side, both live                                                                             |
 | 02  | Side by side, analog signal lost (last frame dimmed)                                                |
 | 03  | Picture-in-picture                                                                                  |
-| 04  | Single, with a live chip for the other source                                                       |
+| 04  | Single: the main feed only (the corner chip for the other source was removed 2026-12-10)            |
 | 05  | Sources panel: **removed 2026-12-10.** Each card has its own control (DJI Start/Stop, analog On/Off switch); the DJI port, listen address and sender filter are in Settings → DJI. |
 | 06  | Diagnostics overlay                                                                                 |
 | 07  | Fullscreen with controls hidden                                                                     |
