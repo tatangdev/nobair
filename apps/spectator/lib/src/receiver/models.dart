@@ -9,12 +9,7 @@ SessionState _parseState(Object? v) =>
     SessionState.values.firstWhere((s) => s.name == v, orElse: () => SessionState.error);
 
 class ReceiverSettings {
-  const ReceiverSettings({
-    this.port = defaultPort,
-    this.bindAddress = '',
-    this.sourceFilter = '',
-    this.preferHardware = true,
-  });
+  const ReceiverSettings({this.port = defaultPort, this.bindAddress = '', this.sourceFilter = ''});
 
   static const int defaultPort = 3000;
 
@@ -25,26 +20,22 @@ class ReceiverSettings {
 
   /// Empty = accept any sender.
   final String sourceFilter;
-  final bool preferHardware;
 
-  ReceiverSettings copyWith({int? port, String? bindAddress, String? sourceFilter, bool? preferHardware}) =>
-      ReceiverSettings(
-        port: port ?? this.port,
-        bindAddress: bindAddress ?? this.bindAddress,
-        sourceFilter: sourceFilter ?? this.sourceFilter,
-        preferHardware: preferHardware ?? this.preferHardware,
-      );
+  ReceiverSettings copyWith({int? port, String? bindAddress, String? sourceFilter}) => ReceiverSettings(
+    port: port ?? this.port,
+    bindAddress: bindAddress ?? this.bindAddress,
+    sourceFilter: sourceFilter ?? this.sourceFilter,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is ReceiverSettings &&
       other.port == port &&
       other.bindAddress == bindAddress &&
-      other.sourceFilter == sourceFilter &&
-      other.preferHardware == preferHardware;
+      other.sourceFilter == sourceFilter;
 
   @override
-  int get hashCode => Object.hash(port, bindAddress, sourceFilter, preferHardware);
+  int get hashCode => Object.hash(port, bindAddress, sourceFilter);
 }
 
 /// Throttled diagnostics snapshot. Null means "not measured / not available".

@@ -283,6 +283,25 @@ void main() {
     await stopAll(t, c);
   });
 
+  testWidgets('settings hold no duplicate or developer-only options', (t) async {
+    final c = await pump(t, FakeBackend());
+    await openPanel(t, c, Panel.settings);
+    expect(find.text('Default layout with two sources'), findsNothing, reason: 'the toolbar switcher sets the layout');
+    Future<void> page(String name) async {
+      await t.tap(find.descendant(of: find.byKey(const ValueKey('settings-sheet')), matching: find.text(name)).last);
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    await page('DJI · Cosmostreamer');
+    expect(find.text('Hardware decoding'), findsNothing, reason: 'always on; the core falls back by itself');
+    expect(find.byKey(const ValueKey('port-field')), findsOneWidget);
+    await page('Analog');
+    expect(find.text('Analog receiver'), findsOneWidget);
+    expect(find.text('Colour filter'), findsOneWidget);
+    expect(find.text('Diversity'), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('About credits upstream projects and discloses AI assistance', (t) async {
     final c = await pump(t, FakeBackend());
     await openPanel(t, c, Panel.settings);

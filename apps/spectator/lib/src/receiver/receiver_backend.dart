@@ -25,7 +25,7 @@ class FfiReceiverBackend implements ReceiverBackend {
       s.port,
       bind.address,
       filter.address,
-      s.preferHardware ? 1 : 0,
+      1, // always VideoToolbox; the core falls back to software decoding by itself when it is unavailable
       keepLastFrame ? 1 : 0,
       err.address,
       err.length,

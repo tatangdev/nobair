@@ -84,7 +84,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   static const _kPort = 'receiver.port';
   static const _kBind = 'receiver.bindAddress';
   static const _kFilter = 'receiver.sourceFilter';
-  static const _kHw = 'receiver.preferHardware';
   static const _kDiag = 'ui.diagnostics';
   static const _kLayout = 'ui.layout';
   static const _kMain = 'ui.mainSource';
@@ -122,7 +121,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
         port: (port != null && port >= 1 && port <= 65535) ? port : ReceiverSettings.defaultPort,
         bindAddress: p.getString(_kBind) ?? '',
         sourceFilter: p.getString(_kFilter) ?? '',
-        preferHardware: p.getBool(_kHw) ?? true,
       ),
       sdr: SdrSettings(
         diversity: byName(Diversity.values, p.getString(_kDiv), Diversity.combine),
@@ -143,7 +141,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await _p.setInt(_kPort, r.port);
     await _p.setString(_kBind, r.bindAddress.trim());
     await _p.setString(_kFilter, r.sourceFilter.trim());
-    await _p.setBool(_kHw, r.preferHardware);
   }
 
   Future<void> setSdr(SdrSettings s) async {

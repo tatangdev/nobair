@@ -128,44 +128,19 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                 onSelect: n.setKeepLastFrame,
               ),
             ),
-            _Row(
-              title: 'Default layout with two sources',
-              desc: 'Side by side shows both equally. PiP puts the main feed large with the other inset. ⇄ swaps them.',
-              control: Segmented<LayoutMode>(
-                options: const {
-                  LayoutMode.sideBySide: 'Side by side',
-                  LayoutMode.pip: 'PiP',
-                  LayoutMode.single: 'Single',
-                },
-                selected: s.layout,
-                onSelect: n.setLayout,
-              ),
-            ),
           ],
         );
       case _Page.dji:
         return _Section(
           title: 'DJI · Cosmostreamer',
           subtitle: 'Raw UDP H.264 from the Raspberry Pi.',
-          rows: [
-            _Row(
-              title: 'Hardware decoding',
-              desc:
-                  'VideoToolbox decodes on the GPU and hands frames to the screen without copies. Turn off only to compare. Takes effect the next time DJI starts.',
-              control: AppToggle(
-                value: s.receiver.preferHardware,
-                onChanged: (v) => n.setReceiver(s.receiver.copyWith(preferHardware: v)),
-              ),
-            ),
-            const Padding(padding: EdgeInsets.only(top: 20), child: DjiReceiverFields()),
-            _Note('Nobair never changes your network, firewall or Pi.'),
-          ],
+          rows: [const DjiReceiverFields(), _Note('Nobair never changes your network, firewall or Pi.')],
         );
       case _Page.sdr:
         final sdr = s.sdr;
         void set(SdrSettings x) => ref.read(sdrProvider.notifier).configure(x);
         return _Section(
-          title: 'Video',
+          title: 'Analog receiver',
           subtitle: 'Settings that cost CPU or add latency say so.',
           rows: [
             _Row(
