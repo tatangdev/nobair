@@ -3,15 +3,23 @@
 // pinned as third_party/kepyur).
 #include "fpv_sdr.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
+
+#include <libusb.h>
 
 #include "blocks.h"
+#include "log.h"
 #include "radio.h"
+#include "session.h"
+#include "usbmode.h"
 
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
@@ -97,6 +105,87 @@ void *to_pixel_buffer(FpvSdr *s, const kp::Frame &f) {
 
 }  // namespace
 
+namespace {
+
+struct Found {
+  int bus = -1;
+  int speed = LIBUSB_SPEED_UNKNOWN;
+  std::string port;  // "1" or "1.3"
+};
+
+// The first RTL8812BU on the bus (any of wifi-sdr's known vendor ids).
+Found find_8812bu() {
+  Found f;
+  libusb_context *ctx = nullptr;
+  if (libusb_init(&ctx) != 0) return f;
+  libusb_device **list = nullptr;
+  const ssize_t n = libusb_get_device_list(ctx, &list);
+  for (ssize_t i = 0; i < n; i++) {
+    libusb_device_descriptor dd{};
+    if (libusb_get_device_descriptor(list[i], &dd) != 0 ||
+        wsdr::realtek_pid(dd.idVendor, dd.idProduct) != wsdr::kPid8812bu)
+      continue;
+    uint8_t ports[8];
+    const int np = libusb_get_port_numbers(list[i], ports, 8);
+    for (int k = 0; k < np; k++) f.port += (k ? "." : "") + std::to_string(ports[k]);
+    f.bus = libusb_get_bus_number(list[i]);
+    f.speed = libusb_get_device_speed(list[i]);
+    break;
+  }
+  if (list) libusb_free_device_list(list, 1);
+  libusb_exit(ctx);
+  return f;
+}
+
+// The 8812BU enumerates at USB 2 after a plug, which caps it at 5 MS/s: too slow for analog (20 MS/s) or
+// HDZero (40 MS/s). As Kepyur's desktop build does before opening (web/kepyur_web.cpp, usb3()), ask it to
+// switch to USB 3 with wifi-sdr's request_usb3: register writes in RAM only (nothing to efuse or flash),
+// undone when the adapter loses power. It re-enumerates; wait until it is back. On a port or cable without
+// USB 3 lines it returns at USB 2 and the chip will not retry until the next power cycle; open() then runs
+// at USB 2 and the status reports usb3=false.
+void switch_to_usb3() {
+  const Found f = find_8812bu();
+  if (f.bus < 0 || f.speed >= LIBUSB_SPEED_SUPER) return;
+  KP_LOGI("radio: adapter at USB 2 (bus %d port %s), requesting the USB 3 switch", f.bus, f.port.c_str());
+  // Bounded: once (in three switches, 2026-12-10) the call never returned after the adapter had already
+  // switched, probably libusb cleaning up a handle whose device had just gone. Run it on its own thread,
+  // give it 5 s, and on timeout leave that thread behind and go on to wait for the device.
+  struct Result {
+    wsdr::Usb3Switch r = wsdr::Usb3Switch::Failed;
+    std::string detail;
+  };
+  std::packaged_task<Result()> task([bus = f.bus, port = f.port] {
+    Result res;
+    res.r = wsdr::request_usb3(wsdr::kPid8812bu, bus, port, &res.detail);
+    return res;
+  });
+  auto fut = task.get_future();
+  std::thread(std::move(task)).detach();
+  if (fut.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+    KP_LOGW("radio: USB 3 switch: no return within 5 s; waiting for the adapter anyway");
+  } else {
+    const Result res = fut.get();
+    KP_LOGI("radio: USB 3 switch: %s%s%s", wsdr::usb3_switch_name(res.r), res.detail.empty() ? "" : ": ",
+            res.detail.c_str());
+    if (res.r != wsdr::Usb3Switch::Requested) return;
+  }
+  using clock = std::chrono::steady_clock;
+  const auto start = clock::now();
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  while (clock::now() - start < std::chrono::seconds(6)) {
+    const Found g = find_8812bu();
+    if (g.bus >= 0 && g.speed >= LIBUSB_SPEED_SUPER) {
+      // let the new device settle before devourer claims it
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  KP_LOGI("radio: USB 3 switch: adapter not back at USB 3 within 6 s (USB 2 port or cable?)");
+}
+
+}  // namespace
+
 extern "C" {
 
 FpvSdr *fpv_sdr_new(FpvSdrFrameFn cb, void *user) {
@@ -137,6 +226,7 @@ void fpv_sdr_free(FpvSdr *s) {
 
 int32_t fpv_sdr_open(FpvSdr *s, char *err, size_t err_len) {
   try {
+    switch_to_usb3();
     s->radio->open(-1);  // the first RTL8812BU on the bus
     return 0;
   } catch (const std::exception &e) {
