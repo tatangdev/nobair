@@ -54,6 +54,7 @@ These are single-session numbers, not guarantees. Details and methods: [docs/arc
 - **Development builds only.** The app links Homebrew's FFmpeg, which is a GPL-3.0 build, and Homebrew libusb, both by absolute path. These builds only run on a Mac with the same Homebrew packages and **must not be redistributed**. A redistributable build needs a minimal LGPL FFmpeg and libusb bundled inside the app, and a licence review of the Realtek firmware that the analog receiver includes. None of that is done yet ([docs/third-party-licenses.md](docs/third-party-licenses.md)).
 - Apple Silicon only (arm64).
 - The analog receiver has had one short hardware test (Archer T4U v3, one transmitter). HDZero has not been tested on hardware. Only the TP-Link Archer T4U v3 (RTL8812BU) has been tried.
+- Analog video shimmers up and down by one line (each interlaced field is shown line-doubled, as in Kepyur). Most visible at the top edge.
 - DJI support depends on Cosmostreamer. Direct USB from DJI goggles did not work ([docs/research/phase1-conclusion.md](docs/research/phase1-conclusion.md)).
 - DJI colours are converted with the BT.601 matrix, but the stream is BT.709 (a Flutter limitation), so saturated colours shift slightly. A fix is prototyped but not yet tested on hardware.
 

@@ -41,6 +41,7 @@ Builds tested since run 2 (audit fixes, rebuild reduction, frame-notification co
 - Kepyur's thread priority requests are refused on macOS ("nice -10: refused"), as expected without root. No dropped banks or USB faults were logged in these short runs.
 - devourer warns that channel 181 is "outside the characterized range"; that concerns its TX tables, and reception at 5917 MHz worked.
 - Not covered yet: HDZero, DJI + analog together, weak signal and fading, diversity/comb settings, long runs, CPU use, latency. The 8822C/E firmware exclusion (docs/firmware-inventory.md) is still to evaluate.
+- **Vertical shimmer [Q][M]:** the user saw the picture bounce by one line. Cause: Kepyur line-doubles each field onto the same rows. Measured (temporary edge log, 40 frames): every second field has a black first field line, so frame rows 0–1 flicker; bottom rows never black. `smooth_lines` (CPU about 76 % of a core during that run, no baseline) showed no visible change; a one-row crop fixed the bottom, not the top. Both reverted: known limitation (docs/upstream-contributions.md item 3).
 - `rust/src/sdr` tests `no_adapter_reports_error_and_stops_cleanly`, `stop_while_opening_does_not_block` and `rejects_out_of_band_watch` open a real adapter when one is plugged in. Run them with the adapter unplugged.
 
 ---
