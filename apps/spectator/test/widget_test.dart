@@ -64,7 +64,8 @@ void main() {
     expect(find.byKey(const ValueKey('sources-button')), findsNothing);
     expect(find.byType(Texture), findsNothing);
     // one control per off card: no second Start in the middle, no "Off" pill beside the control
-    expect(find.text('Start'), findsOneWidget, reason: 'only the DJI card header');
+    expect(find.text('Start'), findsNothing, reason: 'both cards use their switch, nothing else starts them');
+    expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
     expect(find.byKey(const ValueKey('pill-off')), findsNothing);
     await t.pump(const Duration(seconds: 1));
   });

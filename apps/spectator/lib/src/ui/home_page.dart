@@ -279,11 +279,13 @@ class _HomePageState extends ConsumerState<HomePage> {
       bare: focus == x,
       controls: x == Source.sdr && stateOf(x).running ? const SdrQuickBar() : null,
       headerAction: x == Source.dji
-          ? AppButton(
-              key: const ValueKey('card-toggle-dji'),
-              label: djiRunning ? 'Stop' : 'Start',
-              kind: djiRunning ? ButtonKind.danger : ButtonKind.primary,
-              onPressed: () => ref.read(sessionProvider.notifier).toggle(),
+          ? Tooltip(
+              message: djiRunning ? 'Turn the DJI receiver off' : 'Turn the DJI receiver on',
+              child: AppToggle(
+                key: const ValueKey('card-toggle-dji'),
+                value: djiRunning,
+                onChanged: (_) => ref.read(sessionProvider.notifier).toggle(),
+              ),
             )
           : Tooltip(
               message: sdrRunning ? 'Turn the analog receiver off' : 'Turn the analog receiver on',

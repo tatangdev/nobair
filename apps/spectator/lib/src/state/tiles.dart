@@ -139,7 +139,7 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
       state: TileState.off,
       badge: badge,
       title: 'Not started',
-      message: 'Press Start above to listen for the DJI feed',
+      message: 'Switch it on above to listen for the DJI feed',
       startable: true,
     );
   }

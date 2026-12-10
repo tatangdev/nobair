@@ -293,7 +293,7 @@ class _Message extends StatelessWidget {
     final (icon, color) = switch (v.state) {
       TileState.lost => (Icons.signal_wifi_off, C.error),
       TileState.error => (Icons.error_outline, C.error),
-      TileState.off => (Icons.play_arrow_rounded, C.text2),
+      TileState.off => (Icons.circle_outlined, C.text2), // (not shown: an off card has no icon)
       TileState.scanning => (Icons.radar, C.warn),
       TileState.opening => (Icons.usb, C.warn),
       _ => (v.source == Source.dji ? Icons.videocam_outlined : Icons.settings_input_antenna, C.warn),
@@ -304,8 +304,10 @@ class _Message extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: small ? 24 : 40, color: color),
-          const SizedBox(height: 10),
+          if (v.state != TileState.off) ...[
+            Icon(icon, size: small ? 24 : 40, color: color),
+            const SizedBox(height: 10),
+          ],
           Text(
             v.title!,
             key: ValueKey('tile-title-${v.source.name}'),
