@@ -24,6 +24,7 @@ class VideoTile extends ConsumerStatefulWidget {
     this.onDiagnostics,
     this.diagnostics,
     this.chromeVisible = true,
+    this.bare = false,
   });
   final TileView view;
 
@@ -37,6 +38,9 @@ class VideoTile extends ConsumerStatefulWidget {
 
   /// False while the app's controls are auto-hidden: the hover buttons hide too.
   final bool chromeVisible;
+
+  /// Fullscreen alone: no rounded corners and no neutral border (a lost or weak signal still shows its colour).
+  final bool bare;
 
   @override
   ConsumerState<VideoTile> createState() => _VideoTileState();
@@ -55,6 +59,8 @@ class _VideoTileState extends ConsumerState<VideoTile> {
         ? Border.all(color: C.error.withValues(alpha: 0.8), width: 2)
         : weak
         ? Border.all(color: C.warn.withValues(alpha: 0.9), width: 2)
+        : widget.bare
+        ? Border.all(color: Colors.transparent, width: 0)
         : Border.all(color: C.border);
     final aspect = v.aspect ?? (v.source == Source.sdr ? 4 / 3 : 16 / 9);
 
@@ -77,7 +83,11 @@ class _VideoTileState extends ConsumerState<VideoTile> {
         duration: md(context, Dur.colour),
         curve: Ease.colour,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(color: C.canvas, borderRadius: BorderRadius.circular(R.card), border: border),
+        decoration: BoxDecoration(
+          color: C.canvas,
+          borderRadius: BorderRadius.circular(widget.bare ? 0 : R.card),
+          border: border,
+        ),
         child: Stack(
           fit: StackFit.expand,
           children: [

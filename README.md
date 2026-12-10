@@ -92,8 +92,8 @@ open build/macos/Build/Products/Release/Nobair.app
   - **X**: swap the two feeds
   - **C**: channels
   - **D**: diagnostics
-  - **F**: fullscreen
-  - **Esc**: close a panel or leave fullscreen
+  - **F**: the main feed alone, full screen and edge to edge (F or Esc returns). Double-click a tile to do the same for that feed. The window's green button still makes the whole app full screen.
+  - **Esc**: close a panel, then leave the single-feed view or fullscreen
   - **⌘,**: settings
 - Only one program can listen on a UDP port. Close ffplay or anything else using port 3000 first.
 

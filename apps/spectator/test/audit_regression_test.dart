@@ -13,6 +13,7 @@ import 'package:fpv_spectator/src/state/session.dart';
 import 'package:fpv_spectator/src/state/settings.dart';
 import 'package:fpv_spectator/src/state/ui_state.dart';
 import 'package:fpv_spectator/src/ui/home_page.dart';
+import 'package:fpv_spectator/src/ui/toolbar.dart';
 import 'package:fpv_spectator/src/ui/theme.dart';
 
 import 'fakes.dart';
@@ -259,5 +260,83 @@ void main() {
     );
     expect(op.opacity, 0, reason: 'weak is still video playing');
     await stopAll(t, c);
+  });
+
+  group('focus fullscreen (F)', () {
+    Future<void> fullScreenChanged(WidgetTester t, bool fs) async {
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'fpv_spectator/video',
+        const StandardMethodCodec().encodeMethodCall(MethodCall('fullScreenChanged', fs)),
+        (_) {},
+      );
+      await t.pump();
+    }
+
+    Future<ProviderContainer> bothLive(WidgetTester t) async {
+      final dji = FakeBackend()..next = const SessionStatus(state: SessionState.playing, width: 1920, height: 1080);
+      final c = await pump(t, dji, sdr: FakeSdr()..next = sdrLive());
+      c.read(sessionProvider.notifier).start();
+      c.read(sdrProvider.notifier).start();
+      await settle(t, c);
+      videoCalls.clear();
+      return c;
+    }
+
+    testWidgets('F shows the main feed alone, edge to edge; F again restores', (t) async {
+      final c = await bothLive(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      expect(c.read(focusProvider), Source.dji);
+      expect(videoCalls, ['toggleFullScreen'], reason: 'a windowed app goes fullscreen');
+      await fullScreenChanged(t, true);
+      await t.pump(const Duration(seconds: 1));
+      expect(t.getSize(find.byKey(const ValueKey('tile-dji'))), const Size(1440, 900));
+      final toolbar = t.widget<AnimatedOpacity>(
+        find.ancestor(of: find.byType(AppToolbar), matching: find.byType(AnimatedOpacity)).first,
+      );
+      expect(toolbar.opacity, 0);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      expect(c.read(focusProvider), isNull);
+      expect(videoCalls, ['toggleFullScreen', 'toggleFullScreen'], reason: 'and back to a window');
+      await fullScreenChanged(t, false);
+      await stopAll(t, c);
+    });
+
+    testWidgets('Esc leaves focus; a window already fullscreen stays fullscreen', (t) async {
+      final c = await bothLive(t);
+      await fullScreenChanged(t, true);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      expect(c.read(focusProvider), Source.dji);
+      expect(videoCalls, isEmpty);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(c.read(focusProvider), isNull);
+      expect(videoCalls, isEmpty);
+      await stopAll(t, c);
+    });
+
+    testWidgets('leaving fullscreen another way, or the feed stopping, ends focus', (t) async {
+      final c = await bothLive(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await fullScreenChanged(t, true);
+      await fullScreenChanged(t, false);
+      expect(c.read(focusProvider), isNull);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      expect(c.read(focusProvider), Source.dji);
+      c.read(sessionProvider.notifier).stop();
+      await t.pump();
+      await t.pump();
+      expect(c.read(focusProvider), isNull);
+      await stopAll(t, c);
+    });
+
+    testWidgets('double-clicking a tile shows that feed alone', (t) async {
+      final c = await bothLive(t);
+      final tile = find.byKey(const ValueKey('tile-sdr'));
+      await t.tap(tile);
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(tile);
+      await t.pump(const Duration(milliseconds: 400));
+      expect(c.read(focusProvider), Source.sdr);
+      await stopAll(t, c);
+    });
   });
 }

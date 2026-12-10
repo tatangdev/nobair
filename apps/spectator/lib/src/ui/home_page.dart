@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kDoubleTapSlop, kDoubleTapTimeout, kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,7 +35,8 @@ const _statusLog = bool.fromEnvironment('FPV_STATUS_LOG');
 /// Video first. Layout follows the running sources (Single / Side by side /
 /// PiP). The toolbar fades after 3 s idle while live. Shortcuts:
 /// Space start/stop main source · 1/2/3 layouts · X swap · C channels ·
-/// D or S diagnostics · F fullscreen · Esc close panel / leave fullscreen ·
+/// D or S diagnostics · F main feed fullscreen (alone, edge to edge; F or Esc returns) · double-click a tile:
+/// that feed fullscreen · Esc close panel / leave fullscreen ·
 /// ⌘, settings.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -46,6 +48,29 @@ class _HomePageState extends ConsumerState<HomePage> {
   static const _hideAfter = Duration(seconds: 3);
   bool _controlsVisible = true;
   Timer? _hideTimer, _logTimer;
+
+  /// Focus mode put the window into fullscreen (it was windowed), so leaving focus takes it out again.
+  bool _focusMadeFullScreen = false;
+
+  void _enterFocus(Source? x) {
+    if (x == null || !_running(x)) return;
+    ref.read(panelProvider.notifier).close();
+    ref.read(focusProvider.notifier).focus(x);
+    if (!ref.read(fullScreenProvider)) {
+      _focusMadeFullScreen = true;
+      ref.read(videoChannelProvider).toggleFullScreen();
+    }
+  }
+
+  void _exitFocus() {
+    ref.read(focusProvider.notifier).clear();
+    if (_focusMadeFullScreen) {
+      _focusMadeFullScreen = false;
+      if (ref.read(fullScreenProvider)) ref.read(videoChannelProvider).toggleFullScreen();
+    }
+  }
+
+  bool _running(Source x) => x == Source.dji ? ref.read(sessionProvider).running : ref.read(sdrProvider).running;
 
   @override
   void initState() {
@@ -104,13 +129,26 @@ class _HomePageState extends ConsumerState<HomePage> {
     } else if (k == LogicalKeyboardKey.space) {
       _toggleMain();
     } else if (k == LogicalKeyboardKey.keyF) {
-      video.toggleFullScreen();
+      if (ref.read(focusProvider) != null) {
+        _exitFocus();
+      } else {
+        final s = ref.read(settingsProvider);
+        final spec = computeLayout(
+          djiRunning: ref.read(sessionProvider).running,
+          sdrRunning: ref.read(sdrProvider).running,
+          mode: s.layout,
+          main: s.mainSource,
+        );
+        _enterFocus(spec.main);
+      }
     } else if (k == LogicalKeyboardKey.escape) {
       final open = ref.read(panelProvider);
       if (open == Panel.tune) {
         panel.open(Panel.channels);
       } else if (open != Panel.none) {
         panel.close();
+      } else if (ref.read(focusProvider) != null) {
+        _exitFocus();
       } else {
         video.isFullScreen().then((fs) {
           if (fs) video.toggleFullScreen();
@@ -208,6 +246,19 @@ class _HomePageState extends ConsumerState<HomePage> {
     final djiState = ref.watch(tileProvider(Source.dji).select((v) => v.state));
     final sdrState = ref.watch(tileProvider(Source.sdr).select((v) => v.state));
     final panel = ref.watch(panelProvider);
+    final focus = ref.watch(focusProvider);
+    // Leaving fullscreen another way (the green button, ⌃⌘F) ends focus too; so does the feed stopping.
+    ref.listen(fullScreenProvider, (prev, next) {
+      if ((prev ?? false) && !next && ref.read(focusProvider) != null) {
+        _focusMadeFullScreen = false;
+        ref.read(focusProvider.notifier).clear();
+      }
+    });
+    if (focus != null && !(focus == Source.dji ? djiRunning : sdrRunning)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(focusProvider) == focus) _exitFocus();
+      });
+    }
     final spec = computeLayout(djiRunning: djiRunning, sdrRunning: sdrRunning, mode: s.layout, main: s.mainSource);
     TileState stateOf(Source x) => x == Source.dji ? djiState : sdrState;
     final anyLive = _playing(djiState) || _playing(sdrState);
@@ -239,6 +290,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       onDiagnostics: () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x),
       diagnostics: s.diagnostics.contains(x) && stateOf(x).running ? DiagnosticsPanel(source: x) : null,
       chromeVisible: visible,
+      bare: focus == x,
     );
 
     // Both tiles live in one Stack and move between layouts (620 ms
@@ -247,6 +299,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final content = LayoutBuilder(
       builder: (context, c) {
         final full = Rect.fromLTWH(16, 16, c.maxWidth - 32, c.maxHeight - 32);
+        final screen = Rect.fromLTWH(0, 0, c.maxWidth, c.maxHeight);
         final half = (c.maxWidth - 48) / 2;
         final hh = (half * 9 / 16).clamp(0.0, c.maxHeight - 32);
         final top = (c.maxHeight - hh) / 2;
@@ -256,17 +309,20 @@ class _HomePageState extends ConsumerState<HomePage> {
         final inset = Rect.fromLTWH(c.maxWidth - 32 - iw, c.maxHeight - 32 - iw * 9 / 16, iw, iw * 9 / 16);
         final chip = Rect.fromLTWH(c.maxWidth - 32 - 224, c.maxHeight - 32 - 160, 224, 126);
 
-        Rect rectOf(Source x) => switch (spec.kind) {
-          LayoutKind.sideBySide => x == spec.main ? left : right,
-          LayoutKind.pip => x == spec.main ? full : inset,
-          LayoutKind.single => x == spec.main ? full : chip,
-          LayoutKind.empty => full,
-        };
-        bool shown(Source x) =>
-            spec.kind != LayoutKind.empty &&
-            (spec.kind == LayoutKind.sideBySide ||
-                x == spec.main ||
-                (spec.kind == LayoutKind.pip && x == spec.secondary));
+        Rect rectOf(Source x) => focus != null
+            ? (x == focus ? screen : (x == spec.main ? full : chip))
+            : switch (spec.kind) {
+                LayoutKind.sideBySide => x == spec.main ? left : right,
+                LayoutKind.pip => x == spec.main ? full : inset,
+                LayoutKind.single => x == spec.main ? full : chip,
+                LayoutKind.empty => full,
+              };
+        bool shown(Source x) => focus != null
+            ? x == focus
+            : spec.kind != LayoutKind.empty &&
+                  (spec.kind == LayoutKind.sideBySide ||
+                      x == spec.main ||
+                      (spec.kind == LayoutKind.pip && x == spec.secondary));
         final order = spec.main == Source.sdr ? [Source.sdr, Source.dji] : [Source.dji, Source.sdr];
         final dMove = md(context, Dur.move);
 
@@ -297,10 +353,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                             ? const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))]
                             : const [],
                       ),
-                      child: GestureDetector(
-                        onDoubleTap: spec.kind == LayoutKind.pip && x == spec.secondary
+                      // Double-click: the PiP inset swaps; any other tile goes fullscreen alone (or back). From raw
+                      // pointer events, so the tile's buttons are not delayed by a double-tap gesture.
+                      child: _DoubleClick(
+                        onDoubleClick: focus == null && spec.kind == LayoutKind.pip && x == spec.secondary
                             ? () => ref.read(settingsProvider.notifier).swap()
-                            : null,
+                            : () => focus == null ? _enterFocus(x) : _exitFocus(),
                         child: shown(x) || stateOf(x).running
                             ? tile(
                                 x,
@@ -314,7 +372,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ),
                 ),
               ),
-            if (spec.kind == LayoutKind.single && spec.secondary != null && stateOf(spec.secondary!).running)
+            if (focus == null &&
+                spec.kind == LayoutKind.single &&
+                spec.secondary != null &&
+                stateOf(spec.secondary!).running)
               Positioned(
                 right: 32,
                 bottom: 32,
@@ -338,7 +399,8 @@ class _HomePageState extends ConsumerState<HomePage> {
         backgroundColor: C.canvas,
         body: Stack(
           children: [
-            Positioned.fill(top: 52, child: content),
+            // Focus: the feed takes the whole window, under where the toolbar was.
+            Positioned.fill(top: focus != null ? 0 : 52, child: content),
             Positioned.fill(
               top: 52,
               child: FadeScrim(visible: panel == Panel.sources, onTap: () => ref.read(panelProvider.notifier).close()),
@@ -372,10 +434,10 @@ class _HomePageState extends ConsumerState<HomePage> {
               right: 0,
               top: 0,
               child: IgnorePointer(
-                ignoring: !visible,
+                ignoring: !visible || focus != null,
                 child: AnimatedOpacity(
-                  opacity: visible ? 1 : 0,
-                  duration: md(context, visible ? Dur.colour : Dur.exit),
+                  opacity: visible && focus == null ? 1 : 0,
+                  duration: md(context, visible && focus == null ? Dur.colour : Dur.exit),
                   curve: Ease.colour,
                   child: const AppToolbar(),
                 ),
@@ -459,6 +521,7 @@ class _TileHost extends ConsumerWidget {
     required this.onDiagnostics,
     required this.diagnostics,
     required this.chromeVisible,
+    required this.bare,
   });
   final Source source;
   final bool compact;
@@ -468,6 +531,7 @@ class _TileHost extends ConsumerWidget {
   final VoidCallback onDiagnostics;
   final Widget? diagnostics;
   final bool chromeVisible;
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => VideoTile(
@@ -479,5 +543,40 @@ class _TileHost extends ConsumerWidget {
     onDiagnostics: onDiagnostics,
     diagnostics: diagnostics,
     chromeVisible: chromeVisible,
+    bare: bare,
   );
+}
+
+/// Calls [onDoubleClick] on two primary clicks within [kDoubleTapTimeout] and [kDoubleTapSlop]. Listens to raw
+/// pointer events instead of joining the gesture arena, so taps on the child's own buttons are not delayed.
+class _DoubleClick extends StatefulWidget {
+  const _DoubleClick({required this.onDoubleClick, required this.child});
+  final VoidCallback onDoubleClick;
+  final Widget child;
+  @override
+  State<_DoubleClick> createState() => _DoubleClickState();
+}
+
+class _DoubleClickState extends State<_DoubleClick> {
+  Duration? _lastAt;
+  Offset? _lastPos;
+
+  void _down(PointerDownEvent e) {
+    if (e.buttons != kPrimaryButton) return;
+    final last = _lastAt, pos = _lastPos;
+    if (last != null &&
+        pos != null &&
+        e.timeStamp - last <= kDoubleTapTimeout &&
+        (e.position - pos).distance <= kDoubleTapSlop) {
+      _lastAt = null;
+      widget.onDoubleClick();
+    } else {
+      _lastAt = e.timeStamp;
+      _lastPos = e.position;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Listener(behavior: HitTestBehavior.translucent, onPointerDown: _down, child: widget.child);
 }
