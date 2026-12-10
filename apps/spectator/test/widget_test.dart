@@ -278,7 +278,7 @@ void main() {
     await n.setLayout(LayoutMode.single);
     await t.pump();
     await t.pump(const Duration(seconds: 1));
-    expect(find.byKey(const ValueKey('mini-sdr')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mini-sdr')), findsNothing, reason: 'Single shows the main feed only');
     await stopAll(t, c);
   });
 

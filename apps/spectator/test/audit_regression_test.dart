@@ -146,7 +146,7 @@ void main() {
     await t.tap(find.text('Single'));
     await t.pump(const Duration(seconds: 1));
     expect(c.read(settingsProvider).layout, LayoutMode.single);
-    expect(find.byKey(const ValueKey('mini-sdr')), findsOneWidget, reason: 'the other card as a chip, even off');
+    expect(find.byKey(const ValueKey('mini-sdr')), findsNothing, reason: 'Single shows the main feed only');
   });
 
   testWidgets('a wrongly typed saved preference falls back to defaults', (t) async {

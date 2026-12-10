@@ -307,14 +307,14 @@ class _HomePageState extends ConsumerState<HomePage> {
         final right = Rect.fromLTWH(32 + half, top, half, hh);
         final iw = (c.maxWidth * 0.28).clamp(240.0, 480.0);
         final inset = Rect.fromLTWH(c.maxWidth - 32 - iw, c.maxHeight - 32 - iw * 9 / 16, iw, iw * 9 / 16);
-        final chip = Rect.fromLTWH(c.maxWidth - 32 - 224, c.maxHeight - 32 - 160, 224, 126);
 
         Rect rectOf(Source x) => focus != null
-            ? (x == focus ? screen : (x == spec.main ? full : chip))
+            ? (x == focus ? screen : full)
             : switch (spec.kind) {
                 LayoutKind.sideBySide => x == spec.main ? left : right,
                 LayoutKind.pip => x == spec.main ? full : inset,
-                LayoutKind.single => x == spec.main ? full : chip,
+                // Single: the main feed only; the other fades out in place (X or the layouts bring it back)
+                LayoutKind.single => full,
               };
         bool shown(Source x) => focus != null
             ? x == focus
@@ -375,19 +375,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ),
                 ),
               ),
-            // Single: the other source as a chip, running or not (a click shows it large, where it can start).
-            if (focus == null && spec.kind == LayoutKind.single)
-              Positioned(
-                right: 32,
-                bottom: 32,
-                child: Rise(
-                  key: ValueKey('mini-rise-${spec.secondary.name}'),
-                  child: _MiniChip(
-                    source: spec.secondary,
-                    onTap: () => ref.read(settingsProvider.notifier).setMainSource(spec.secondary),
-                  ),
-                ),
-              ),
           ],
         );
       },
@@ -432,65 +419,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                   curve: Ease.colour,
                   child: const AppToolbar(),
                 ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Single layout: the other running source as a small live preview.
-class _MiniChip extends ConsumerWidget {
-  const _MiniChip({required this.source, required this.onTap});
-  final Source source;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final view = ref.watch(tileProvider(source));
-    final id = ref.watch(videoTextureIdProvider(view.source)).value;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        key: ValueKey('mini-${view.source.name}'),
-        width: 224,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: C.surface,
-          borderRadius: BorderRadius.circular(R.card),
-          border: Border.all(color: C.borderStrong),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 126,
-              child: view.showVideo && id != null
-                  ? Opacity(
-                      opacity: view.dimVideo ? 0.35 : 1,
-                      child: Texture(textureId: id),
-                    )
-                  : const ColoredBox(color: C.canvas),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(color: stateColor(view.state), shape: BoxShape.circle),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '${view.source == Source.dji ? 'DJI' : 'Analog'} · ${view.state.pill} · click to switch',
-                      style: T.caption.copyWith(color: C.text),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
               ),
             ),
           ],
