@@ -8,9 +8,9 @@
 //! pictures to us as retained BGRA platform buffers, which go straight to
 //! this source's presenter. Nothing here touches pixels.
 
-use std::ffi::{c_char, c_void, CStr, CString};
+use std::ffi::{c_char, c_void, CStr};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -24,8 +24,7 @@ struct RawSdr {
     _private: [u8; 0],
 }
 
-type SdrFrameFn =
-    unsafe extern "C" fn(user: *mut c_void, buffer: *mut c_void, w: i32, h: i32, kind: i32);
+type SdrFrameFn = unsafe extern "C" fn(user: *mut c_void, buffer: *mut c_void, w: i32, h: i32);
 
 extern "C" {
     fn fpv_sdr_new(cb: Option<SdrFrameFn>, user: *mut c_void) -> *mut RawSdr;
@@ -34,29 +33,14 @@ extern "C" {
     fn fpv_sdr_close(s: *mut RawSdr);
     fn fpv_sdr_is_usb3(s: *mut RawSdr) -> i32;
     fn fpv_sdr_adapter_present() -> i32;
-    fn fpv_sdr_scan(s: *mut RawSdr, systems: i32, prefer_hz: f64, prefer_kind: i32);
+    fn fpv_sdr_scan(s: *mut RawSdr);
     fn fpv_sdr_stop_scan(s: *mut RawSdr);
-    fn fpv_sdr_watch(s: *mut RawSdr, hz: f64, kind: i32);
+    fn fpv_sdr_watch(s: *mut RawSdr, hz: f64);
     fn fpv_sdr_idle(s: *mut RawSdr);
     fn fpv_sdr_set_comb(s: *mut RawSdr, on: i32);
     fn fpv_sdr_set_diversity(s: *mut RawSdr, d: i32);
-    fn fpv_sdr_set_hdz_format(s: *mut RawSdr, name: *const c_char) -> i32;
     fn fpv_sdr_status_json(s: *mut RawSdr) -> *mut c_char;
     fn fpv_sdr_string_free(s: *mut c_char);
-}
-
-/// Which systems a scan looks for (Kepyur's bit set).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScanSystems {
-    Analog = 1,
-    Hdz = 2,
-    Both = 3,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VideoKind {
-    Analog = 0,
-    Hdz = 1,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,16 +53,14 @@ pub enum Diversity {
 /// What to do once the adapter is open.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StartAction {
-    Scan(ScanSystems),
-    Watch { hz: f64, kind: VideoKind },
+    Scan,
+    Watch { hz: f64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SdrOptions {
     pub comb: bool,
     pub diversity: Diversity,
-    /// Kepyur's HDZero format name: auto, legacy, 720p60, 540p90, 540p60.
-    pub hdz_format: &'static str,
     pub keep_last_frame: bool,
 }
 
@@ -87,7 +69,6 @@ impl Default for SdrOptions {
         Self {
             comb: false,
             diversity: Diversity::Combine,
-            hdz_format: "auto",
             keep_last_frame: true,
         }
     }
@@ -136,8 +117,6 @@ struct Inner {
     last_frame_ns: AtomicU64,
     width: AtomicU32,
     height: AtomicU32,
-    /// -1 unknown, else VideoKind of the last picture.
-    kind: AtomicI32,
     stopping: AtomicBool,
 }
 
@@ -159,7 +138,7 @@ const PRESENCE_EVERY: Duration = Duration::from_secs(1);
 pub const UNPLUGGED: &str = "The USB adapter was unplugged. Plug it back in and press Start.";
 pub const STOPPED_RECEIVING: &str =
     "The USB adapter stopped delivering samples. Unplug it, plug it back in and press Start.";
-pub const ON_USB2: &str = "The adapter is connected at USB 2, which is too slow for analog or HDZero video. Use a USB 3 port and the adapter's USB 3 cable (blue), then press Start.";
+pub const ON_USB2: &str = "The adapter is connected at USB 2, which is too slow for analog video. Use a USB 3 port and the adapter's USB 3 cable (blue), then press Start.";
 
 impl Health {
     fn new() -> Self {
@@ -246,7 +225,7 @@ pub struct SdrSession {
 unsafe impl Send for SdrSession {}
 unsafe impl Sync for SdrSession {}
 
-unsafe extern "C" fn on_frame(user: *mut c_void, buffer: *mut c_void, w: i32, h: i32, kind: i32) {
+unsafe extern "C" fn on_frame(user: *mut c_void, buffer: *mut c_void, w: i32, h: i32) {
     // SAFETY: user is the Inner kept alive by SdrSession::cb_user until the
     // bridge is freed; buffer is +1 retained and ours.
     let inner = unsafe { &*(user as *const Inner) };
@@ -259,7 +238,6 @@ unsafe extern "C" fn on_frame(user: *mut c_void, buffer: *mut c_void, w: i32, h:
     let ld = Ordering::Relaxed;
     inner.width.store(w.max(0) as u32, ld);
     inner.height.store(h.max(0) as u32, ld);
-    inner.kind.store(kind, ld);
     inner.frames.fetch_add(1, ld);
     let now = inner.started.elapsed().as_nanos().min((NONE - 1) as u128) as u64;
     inner.last_frame_ns.store(now, ld);
@@ -288,7 +266,6 @@ impl SdrSession {
             last_frame_ns: AtomicU64::new(NONE),
             width: AtomicU32::new(0),
             height: AtomicU32::new(0),
-            kind: AtomicI32::new(-1),
             stopping: AtomicBool::new(false),
         });
         let cb_user = Arc::into_raw(inner.clone());
@@ -345,9 +322,9 @@ impl SdrSession {
         }
     }
 
-    pub fn scan(&self, systems: ScanSystems) -> Result<(), String> {
+    pub fn scan(&self) -> Result<(), String> {
         // SAFETY: valid handle under the lock.
-        self.with_ready(|r| unsafe { fpv_sdr_scan(r, systems as i32, 0.0, 0) })?;
+        self.with_ready(|r| unsafe { fpv_sdr_scan(r) })?;
         self.new_picture_source();
         Ok(())
     }
@@ -364,11 +341,11 @@ impl SdrSession {
         self.with_ready(|r| unsafe { fpv_sdr_stop_scan(r) })
     }
 
-    pub fn watch(&self, hz: f64, kind: VideoKind) -> Result<(), String> {
+    pub fn watch(&self, hz: f64) -> Result<(), String> {
         if !(5.0e9..=6.1e9).contains(&hz) {
             return Err(format!("{:.0} MHz is outside the 5.8 GHz band.", hz / 1e6));
         }
-        self.with_ready(|r| unsafe { fpv_sdr_watch(r, hz, kind as i32) })?;
+        self.with_ready(|r| unsafe { fpv_sdr_watch(r, hz) })?;
         self.new_picture_source(); // a different pilot: drop the old picture
         Ok(())
     }
@@ -383,16 +360,6 @@ impl SdrSession {
 
     pub fn set_diversity(&self, d: Diversity) -> Result<(), String> {
         self.with_ready(|r| unsafe { fpv_sdr_set_diversity(r, d as i32) })
-    }
-
-    pub fn set_hdz_format(&self, name: &str) -> Result<(), String> {
-        let c = CString::new(name).map_err(|_| "bad format name".to_string())?;
-        let mut rc = 0;
-        self.with_ready(|r| rc = unsafe { fpv_sdr_set_hdz_format(r, c.as_ptr()) })?;
-        if rc != 0 {
-            return Err(format!("Unknown HDZero format \"{name}\"."));
-        }
-        Ok(())
     }
 
     /// Our state plus Kepyur's raw status (under "radio").
@@ -459,15 +426,10 @@ impl SdrSession {
             Phase::Error(e) => ("error", Some(e.clone())),
             Phase::Stopped => ("stopped", None),
         };
-        let kind = match self.inner.kind.load(ld) {
-            0 => "\"analog\"",
-            1 => "\"hdz\"",
-            _ => "null",
-        };
         let w = self.inner.width.load(ld);
         let h = self.inner.height.load(ld);
         format!(
-            "{{\"phase\":\"{phase_s}\",\"error\":{},\"frames\":{frames},\"fps\":{},\"ms_since_frame\":{},\"width\":{},\"height\":{},\"kind\":{kind},\"rendered\":{},\"rendered_fps\":{},\"keep_last_frame\":{},\"radio\":{radio}}}",
+            "{{\"phase\":\"{phase_s}\",\"error\":{},\"frames\":{frames},\"fps\":{},\"ms_since_frame\":{},\"width\":{},\"height\":{},\"rendered\":{},\"rendered_fps\":{},\"keep_last_frame\":{},\"radio\":{radio}}}",
             err.map_or("null".into(), |e| json_str(&e)),
             fps.map_or("null".into(), |v| format!("{v:.2}")),
             since_frame.map_or("null".into(), |v| v.to_string()),
@@ -561,12 +523,9 @@ fn open_and_run(
     unsafe {
         fpv_sdr_set_comb(ptr, o.comb as i32);
         fpv_sdr_set_diversity(ptr, o.diversity as i32);
-        if let Ok(c) = CString::new(o.hdz_format) {
-            fpv_sdr_set_hdz_format(ptr, c.as_ptr());
-        }
         match action {
-            StartAction::Scan(s) => fpv_sdr_scan(ptr, s as i32, 0.0, 0),
-            StartAction::Watch { hz, kind } => fpv_sdr_watch(ptr, hz, kind as i32),
+            StartAction::Scan => fpv_sdr_scan(ptr),
+            StartAction::Watch { hz } => fpv_sdr_watch(ptr, hz),
         }
     }
     let mut p = phase.lock().unwrap();
@@ -690,12 +649,7 @@ mod tests {
     #[test]
     fn no_adapter_reports_error_and_stops_cleanly() {
         let p = Arc::new(Presenter::new());
-        let s = SdrSession::start(
-            p.clone(),
-            SdrOptions::default(),
-            StartAction::Scan(ScanSystems::Both),
-        )
-        .unwrap();
+        let s = SdrSession::start(p.clone(), SdrOptions::default(), StartAction::Scan).unwrap();
         let t0 = Instant::now();
         let mut last = String::new();
         while t0.elapsed() < Duration::from_secs(20) {
@@ -711,7 +665,7 @@ mod tests {
         );
         if last.contains("\"phase\":\"error\"") {
             assert!(last.contains("Archer T4U"), "{last}");
-            assert!(s.watch(5.769e9, VideoKind::Analog).is_err());
+            assert!(s.watch(5.769e9).is_err());
         }
         s.stop();
         assert_eq!(p.counters().pending, 0);
@@ -720,12 +674,7 @@ mod tests {
     #[test]
     fn stop_while_opening_does_not_block() {
         let p = Arc::new(Presenter::new());
-        let s = SdrSession::start(
-            p,
-            SdrOptions::default(),
-            StartAction::Scan(ScanSystems::Both),
-        )
-        .unwrap();
+        let s = SdrSession::start(p, SdrOptions::default(), StartAction::Scan).unwrap();
         let t0 = Instant::now();
         s.stop();
         assert!(
@@ -738,16 +687,8 @@ mod tests {
     #[test]
     fn rejects_out_of_band_watch() {
         let p = Arc::new(Presenter::new());
-        let s = SdrSession::start(
-            p,
-            SdrOptions::default(),
-            StartAction::Scan(ScanSystems::Both),
-        )
-        .unwrap();
-        assert!(s
-            .watch(2.4e9, VideoKind::Analog)
-            .unwrap_err()
-            .contains("outside"));
+        let s = SdrSession::start(p, SdrOptions::default(), StartAction::Scan).unwrap();
+        assert!(s.watch(2.4e9).unwrap_err().contains("outside"));
         s.stop();
     }
 }

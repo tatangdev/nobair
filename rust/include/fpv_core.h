@@ -21,17 +21,16 @@ void fpv_receiver_stop(void);
 char *fpv_receiver_status_json(void);
 void fpv_string_free(char *s);
 
-/* ---- Analog / HDZero (Kepyur radio), control plane (Dart) ---- */
-int32_t fpv_sdr_session_start(double watch_hz, int32_t watch_kind, int32_t diversity, int32_t comb,
-                              const char *hdz_format, int32_t keep_last_frame, char *err, size_t err_len);
+/* ---- Analog (Kepyur radio, built without HDZero), control plane (Dart) ---- */
+int32_t fpv_sdr_session_start(double watch_hz, int32_t diversity, int32_t comb, int32_t keep_last_frame, char *err,
+                              size_t err_len);
 void fpv_sdr_session_stop(void);
 /* Stop, then wait up to timeout_ms for the adapter to be closed (app exit). 1 if it was. */
 int32_t fpv_sdr_session_stop_and_wait(uint32_t timeout_ms);
-int32_t fpv_sdr_session_scan(int32_t systems, char *err, size_t err_len);
+int32_t fpv_sdr_session_scan(char *err, size_t err_len);
 void fpv_sdr_session_stop_scan(void);
-int32_t fpv_sdr_session_watch(double hz, int32_t kind, char *err, size_t err_len);
-int32_t fpv_sdr_session_configure(int32_t diversity, int32_t comb, const char *hdz_format, char *err,
-                                  size_t err_len);
+int32_t fpv_sdr_session_watch(double hz, char *err, size_t err_len);
+int32_t fpv_sdr_session_configure(int32_t diversity, int32_t comb, char *err, size_t err_len);
 char *fpv_sdr_session_status_json(void);
 
 /* ---- Video hot path (platform textures) ---- */

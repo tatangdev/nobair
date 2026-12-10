@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Analog / HDZero source control. One session, process-wide, independent of
+//! Analog source control (Kepyur, built without HDZero). One session, process-wide, independent of
 //! the DJI session (both can run at once).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::sdr::{Diversity, ScanSystems, SdrOptions, SdrSession, StartAction, VideoKind};
+use crate::sdr::{Diversity, SdrOptions, SdrSession, StartAction};
 use crate::{PRESENTERS, SOURCE_SDR};
 
 static SESSION: Mutex<Option<SdrSession>> = Mutex::new(None);
@@ -17,47 +17,10 @@ fn diversity(d: i32) -> Diversity {
     }
 }
 
-fn kind(k: i32) -> VideoKind {
-    if k == 1 {
-        VideoKind::Hdz
-    } else {
-        VideoKind::Analog
-    }
-}
-
-fn systems(s: i32) -> Result<ScanSystems, String> {
-    match s {
-        1 => Ok(ScanSystems::Analog),
-        2 => Ok(ScanSystems::Hdz),
-        3 => Ok(ScanSystems::Both),
-        _ => Err(format!("Unknown scan scope {s}.")),
-    }
-}
-
-/// Kepyur format names accepted from the UI.
-pub fn hdz_format(name: &str) -> Result<&'static str, String> {
-    match name.trim() {
-        "" | "auto" => Ok("auto"),
-        "legacy" => Ok("legacy"),
-        "720p60" | "nano720" => Ok("720p60"),
-        "540p90" => Ok("540p90"),
-        "540p60" | "narrow540p60" => Ok("540p60"),
-        other => Err(format!("Unknown HDZero format \"{other}\".")),
-    }
-}
-
-pub fn start(
-    watch_hz: f64,
-    watch_kind: i32,
-    div: i32,
-    comb: bool,
-    fmt: &str,
-    keep_last: bool,
-) -> Result<(), String> {
+pub fn start(watch_hz: f64, div: i32, comb: bool, keep_last: bool) -> Result<(), String> {
     let opts = SdrOptions {
         comb,
         diversity: diversity(div),
-        hdz_format: hdz_format(fmt)?,
         keep_last_frame: keep_last,
     };
     let action = if watch_hz > 0.0 {
@@ -67,12 +30,9 @@ pub fn start(
                 watch_hz / 1e6
             ));
         }
-        StartAction::Watch {
-            hz: watch_hz,
-            kind: kind(watch_kind),
-        }
+        StartAction::Watch { hz: watch_hz }
     } else {
-        StartAction::Scan(ScanSystems::Both)
+        StartAction::Scan
     };
     let mut g = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(old) = g.take() {
@@ -113,25 +73,22 @@ fn with<T>(f: impl FnOnce(&SdrSession) -> Result<T, String>) -> Result<T, String
     }
 }
 
-pub fn scan(s: i32) -> Result<(), String> {
-    let sys = systems(s)?;
-    with(|x| x.scan(sys))
+pub fn scan() -> Result<(), String> {
+    with(|x| x.scan())
 }
 
 pub fn stop_scan() {
     let _ = with(|x| x.stop_scan());
 }
 
-pub fn watch(hz: f64, k: i32) -> Result<(), String> {
-    with(|x| x.watch(hz, kind(k)))
+pub fn watch(hz: f64) -> Result<(), String> {
+    with(|x| x.watch(hz))
 }
 
-pub fn configure(div: i32, comb: bool, fmt: &str) -> Result<(), String> {
-    let f = hdz_format(fmt)?;
+pub fn configure(div: i32, comb: bool) -> Result<(), String> {
     with(|x| {
         x.set_diversity(diversity(div))?;
-        x.set_comb(comb)?;
-        x.set_hdz_format(f)
+        x.set_comb(comb)
     })
 }
 
@@ -151,23 +108,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn formats() {
-        assert_eq!(hdz_format("").unwrap(), "auto");
-        assert_eq!(hdz_format("nano720").unwrap(), "720p60");
-        assert!(hdz_format("1080p").is_err());
-    }
-
-    #[test]
     fn not_started_errors() {
         assert!(
-            scan(3).is_err()
+            scan().is_err()
                 || SESSION
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .is_some()
         );
-        assert!(systems(9).is_err());
-        assert!(start(2.4e9, 0, 1, false, "auto", true)
+        assert!(start(2.4e9, 1, false, true)
             .unwrap_err()
             .contains("outside"));
     }

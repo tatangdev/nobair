@@ -27,22 +27,18 @@ add_library(kepyur_dsp STATIC ${KEPYUR_DSP_SOURCES})
 target_include_directories(kepyur_dsp PUBLIC ${KN}/dsp)
 target_compile_options(kepyur_dsp PRIVATE -O3 -ffast-math -w)
 
-# HDZero decoder
-set(HDZ_DSP_SOURCES tables blocks resample fft frontend datalink hdz select)
-list(TRANSFORM HDZ_DSP_SOURCES PREPEND ${KN}/dsp/hdz/)
-list(TRANSFORM HDZ_DSP_SOURCES APPEND .cpp)
-add_library(hdz_dsp STATIC ${HDZ_DSP_SOURCES})
-target_include_directories(hdz_dsp PUBLIC ${KN}/dsp/hdz)
-target_compile_options(hdz_dsp PRIVATE -O3 -ffast-math -w)
+# HDZero is not built: Kepyur's analog-only configuration (KP_HDZ=0, radio.h) leaves out its decoder
+# (native/dsp/hdz) and watch_hdz.cpp. User decision 2026-12-10: no HDZero hardware to test it.
 
 # adapter: wifi-sdr + devourer + libusb (pkg-config)
 add_subdirectory(${KEPYUR}/third_party/wifi-sdr wifi-sdr EXCLUDE_FROM_ALL)
 
 # radio: Kepyur's sources, cores.cpp replaced, gettid shim force-included
-add_library(kepyur_radio STATIC ${KN}/radio/radio.cpp ${KN}/radio/watch_analog.cpp ${KN}/radio/watch_hdz.cpp
+add_library(kepyur_radio STATIC ${KN}/radio/radio.cpp ${KN}/radio/watch_analog.cpp 
   ${KN}/radio/rules.cpp ${CMAKE_CURRENT_SOURCE_DIR}/compat/cores_macos.cpp)
 target_include_directories(kepyur_radio PUBLIC ${KN}/radio)
-target_link_libraries(kepyur_radio PUBLIC kepyur_dsp hdz_dsp wsdrcore)
+target_link_libraries(kepyur_radio PUBLIC kepyur_dsp wsdrcore)
+target_compile_definitions(kepyur_radio PUBLIC KP_HDZ=0)
 target_compile_options(kepyur_radio PRIVATE -O2 -w -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/kp_macos_compat.h)
 
 # our bridge
@@ -53,7 +49,7 @@ target_compile_options(fpv_sdr PRIVATE -O2 -Wall -Wextra)
 
 # The archives a consumer (rust/build.rs) must link, in dependency order.
 file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/link_libs.txt CONTENT
-"$<TARGET_FILE:fpv_sdr>\n$<TARGET_FILE:kepyur_radio>\n$<TARGET_FILE:kepyur_dsp>\n$<TARGET_FILE:hdz_dsp>\n$<TARGET_FILE:wsdrcore>\n$<TARGET_FILE:devourer>\n")
+"$<TARGET_FILE:fpv_sdr>\n$<TARGET_FILE:kepyur_radio>\n$<TARGET_FILE:kepyur_dsp>\n$<TARGET_FILE:wsdrcore>\n$<TARGET_FILE:devourer>\n")
 
 # A tiny smoke tool: open the adapter, print status (no adapter -> clean error).
 add_executable(fpv_sdr_probe probe.cpp)

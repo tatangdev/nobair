@@ -280,37 +280,27 @@ mod tests {
     }
 }
 
-// ---- analog / HDZero source (Kepyur radio) ----
+// ---- analog source (Kepyur radio, built without HDZero) ----
 
 #[cfg(feature = "sdr")]
 mod sdr_ffi {
     use super::*;
     use crate::api::sdr as api;
 
-    /// Start the analog/HDZero receiver. Returns at once; the adapter opens
-    /// in the background (status phase "opening"). watch_hz > 0 tunes that
-    /// frequency (watch_kind 0 analog, 1 HDZero) instead of scanning.
+    /// Start the analog receiver. Returns at once; the adapter opens in the
+    /// background (status phase "opening"). watch_hz > 0 tunes that frequency
+    /// instead of scanning.
     #[no_mangle]
     pub extern "C" fn fpv_sdr_session_start(
         watch_hz: f64,
-        watch_kind: i32,
         diversity: i32,
         comb: i32,
-        hdz_format: *const c_char,
         keep_last_frame: i32,
         err: *mut c_char,
         err_len: usize,
     ) -> i32 {
-        let fmt = opt_str(hdz_format);
         let res = std::panic::catch_unwind(|| {
-            api::start(
-                watch_hz,
-                watch_kind,
-                diversity,
-                comb != 0,
-                &fmt,
-                keep_last_frame != 0,
-            )
+            api::start(watch_hz, diversity, comb != 0, keep_last_frame != 0)
         });
         result(res, err, err_len)
     }
@@ -329,14 +319,10 @@ mod sdr_ffi {
         .unwrap_or(false) as i32
     }
 
-    /// systems: 1 analog, 2 HDZero, 3 both.
+    /// Scan the analog bands, then watch the best channel found.
     #[no_mangle]
-    pub extern "C" fn fpv_sdr_session_scan(systems: i32, err: *mut c_char, err_len: usize) -> i32 {
-        result(
-            std::panic::catch_unwind(|| api::scan(systems)),
-            err,
-            err_len,
-        )
+    pub extern "C" fn fpv_sdr_session_scan(err: *mut c_char, err_len: usize) -> i32 {
+        result(std::panic::catch_unwind(api::scan), err, err_len)
     }
 
     #[no_mangle]
@@ -345,17 +331,8 @@ mod sdr_ffi {
     }
 
     #[no_mangle]
-    pub extern "C" fn fpv_sdr_session_watch(
-        hz: f64,
-        kind: i32,
-        err: *mut c_char,
-        err_len: usize,
-    ) -> i32 {
-        result(
-            std::panic::catch_unwind(|| api::watch(hz, kind)),
-            err,
-            err_len,
-        )
+    pub extern "C" fn fpv_sdr_session_watch(hz: f64, err: *mut c_char, err_len: usize) -> i32 {
+        result(std::panic::catch_unwind(|| api::watch(hz)), err, err_len)
     }
 
     /// Apply receiver options to a running session (next watch for comb and
@@ -364,13 +341,11 @@ mod sdr_ffi {
     pub extern "C" fn fpv_sdr_session_configure(
         diversity: i32,
         comb: i32,
-        hdz_format: *const c_char,
         err: *mut c_char,
         err_len: usize,
     ) -> i32 {
-        let fmt = opt_str(hdz_format);
         result(
-            std::panic::catch_unwind(|| api::configure(diversity, comb != 0, &fmt)),
+            std::panic::catch_unwind(|| api::configure(diversity, comb != 0)),
             err,
             err_len,
         )
@@ -403,21 +378,19 @@ mod sdr_ffi {
     }
 }
 
-/// Built without the `sdr` feature: the analog / HDZero entry points still
+/// Built without the `sdr` feature: the analog entry points still
 /// exist (Dart and Swift resolve them), but every call reports that the
 /// receiver is not part of this build instead of crashing.
 #[cfg(not(feature = "sdr"))]
 mod sdr_stubs {
     use super::*;
-    const MSG: &str = "This build does not include the analog / HDZero receiver.";
+    const MSG: &str = "This build does not include the analog receiver.";
 
     #[no_mangle]
     pub extern "C" fn fpv_sdr_session_start(
         _watch_hz: f64,
-        _watch_kind: i32,
         _diversity: i32,
         _comb: i32,
-        _hdz_format: *const c_char,
         _keep_last_frame: i32,
         err: *mut c_char,
         err_len: usize,
@@ -432,19 +405,14 @@ mod sdr_stubs {
         1
     }
     #[no_mangle]
-    pub extern "C" fn fpv_sdr_session_scan(_systems: i32, err: *mut c_char, err_len: usize) -> i32 {
+    pub extern "C" fn fpv_sdr_session_scan(err: *mut c_char, err_len: usize) -> i32 {
         write_err(err, err_len, MSG);
         -1
     }
     #[no_mangle]
     pub extern "C" fn fpv_sdr_session_stop_scan() {}
     #[no_mangle]
-    pub extern "C" fn fpv_sdr_session_watch(
-        _hz: f64,
-        _kind: i32,
-        err: *mut c_char,
-        err_len: usize,
-    ) -> i32 {
+    pub extern "C" fn fpv_sdr_session_watch(_hz: f64, err: *mut c_char, err_len: usize) -> i32 {
         write_err(err, err_len, MSG);
         -1
     }
@@ -452,7 +420,6 @@ mod sdr_stubs {
     pub extern "C" fn fpv_sdr_session_configure(
         _diversity: i32,
         _comb: i32,
-        _hdz_format: *const c_char,
         err: *mut c_char,
         err_len: usize,
     ) -> i32 {

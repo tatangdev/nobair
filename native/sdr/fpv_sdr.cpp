@@ -15,7 +15,6 @@
 
 #include <libusb.h>
 
-#include "blocks.h"
 #include "log.h"
 #include "radio.h"
 #include "session.h"
@@ -219,7 +218,7 @@ FpvSdr *fpv_sdr_new(FpvSdrFrameFn cb, void *user) {
       if (!f.finished() || !s->cb) return;  // whole pictures only (strips are off)
 #ifdef __APPLE__
       void *buf = to_pixel_buffer(s, f);
-      if (buf) s->cb(s->user, buf, f.width, f.height, f.std ? FPV_SDR_KIND_ANALOG : FPV_SDR_KIND_HDZ);
+      if (buf) s->cb(s->user, buf, f.width, f.height);
 #endif
     });
   } catch (...) {
@@ -290,11 +289,9 @@ int32_t fpv_sdr_adapter_present(void) {
   }
 }
 
-static kp::Kind kind_of(int32_t k) { return k == FPV_SDR_KIND_HDZ ? kp::Kind::Hdz : kp::Kind::Analog; }
-
-void fpv_sdr_scan(FpvSdr *s, int32_t systems, double prefer_hz, int32_t prefer_kind) {
+void fpv_sdr_scan(FpvSdr *s) {
   try {
-    s->radio->scan(systems, prefer_hz, kind_of(prefer_kind));
+    s->radio->scan(kp::kAnalog);
   } catch (...) {
   }
 }
@@ -304,9 +301,9 @@ void fpv_sdr_stop_scan(FpvSdr *s) {
   } catch (...) {
   }
 }
-void fpv_sdr_watch(FpvSdr *s, double hz, int32_t kind) {
+void fpv_sdr_watch(FpvSdr *s, double hz) {
   try {
-    s->radio->watch(hz, kind_of(kind));
+    s->radio->watch(hz, kp::Kind::Analog);
   } catch (...) {
   }
 }
@@ -328,16 +325,6 @@ void fpv_sdr_set_diversity(FpvSdr *s, int32_t d) {
                             : d == FPV_SDR_DIVERSITY_BEST  ? kp::Diversity::Best
                                                            : kp::Diversity::One);
   } catch (...) {
-  }
-}
-int32_t fpv_sdr_set_hdz_format(FpvSdr *s, const char *name) {
-  try {
-    hdz::Format f;
-    if (!name || !hdz::parse_format(name, f)) return -1;
-    s->radio->set_hdz_format(f);
-    return 0;
-  } catch (...) {
-    return -1;
   }
 }
 void fpv_sdr_note_display(FpvSdr *s, double ms) {
