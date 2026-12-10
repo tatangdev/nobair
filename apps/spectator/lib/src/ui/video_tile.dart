@@ -230,11 +230,12 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 ),
               ),
             if (!widget.compact && widget.diagnostics != null)
-              // never taller than the tile: scrolls instead of being cut off
+              // never taller than the tile: scrolls instead of being cut off; ends above the feed controls so the
+              // bar can stay centred on the tile
               Positioned(
                 right: 14,
                 top: 60,
-                bottom: 14,
+                bottom: widget.controls != null ? 76 : 14,
                 child: Align(
                   alignment: Alignment.topRight,
                   child: SingleChildScrollView(child: widget.diagnostics!),
@@ -252,7 +253,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
             if (!widget.compact && widget.controls != null)
               Positioned(
                 left: 14,
-                right: widget.diagnostics != null ? 342 : 14,
+                right: 14,
                 bottom: 14,
                 child: Center(
                   child: IgnorePointer(

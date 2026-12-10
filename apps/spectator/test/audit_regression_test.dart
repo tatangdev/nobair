@@ -404,6 +404,31 @@ void main() {
     });
   });
 
+  testWidgets('opening diagnostics does not move the quick bar', (t) async {
+    final sdr = FakeSdr()..next = sdrLive(mhz: 5917, name: 'R8');
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-sdr'))));
+    await t.pump(const Duration(milliseconds: 500));
+    final before = t.getCenter(find.byKey(const ValueKey('sdr-quick-bar')));
+    c.read(settingsProvider.notifier).toggleDiagnosticsFor(Source.sdr);
+    await t.pump(const Duration(seconds: 1));
+    expect(t.getCenter(find.byKey(const ValueKey('sdr-quick-bar'))), before);
+    // what shows of the panel: its scroll view (the content scrolls inside it)
+    final panel = t.getRect(
+      find
+          .ancestor(of: find.byKey(const ValueKey('diagnostics-sdr')), matching: find.byType(SingleChildScrollView))
+          .first,
+    );
+    final bar = t.getRect(find.byKey(const ValueKey('sdr-quick-bar')));
+    expect(panel.overlaps(bar), isFalse, reason: 'the panel ends above the bar');
+    await stopAll(t, c);
+  });
+
   testWidgets('the analog tile has quick scan and channel controls, shown on hover', (t) async {
     final sdr = FakeSdr()..next = sdrLive(mhz: 5917, name: 'R8');
     final c = await pump(t, FakeBackend(), sdr: sdr);
