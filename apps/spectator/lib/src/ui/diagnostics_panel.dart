@@ -79,6 +79,7 @@ class DiagnosticsPanel extends ConsumerWidget {
       ('Decode time', s.avgDecodeMs == null ? '—' : '${fmtNum(s.avgDecodeMs, digits: 2)} ms'),
       ('Decode errors', '${s.decodeErrors}'),
       ('Queue', '${s.queueDepth} / ${s.queueCapacity}'),
+      ('Dropped late', '${s.lateDroppedDatagrams}'),
       ('Since last data', fmtMs(s.msSinceDatagram)),
       ('Listening', s.listenAddress ?? '—'),
       ('Packet loss', 'n/a (raw UDP)'),

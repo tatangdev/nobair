@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::config::{Timeouts, UdpReceiverConfig, MAX_DATAGRAM, QUEUE_CAPACITY};
+use crate::config::{Timeouts, UdpReceiverConfig, MAX_DATAGRAM, MAX_QUEUE_AGE, QUEUE_CAPACITY};
 use crate::diagnostics::{derive_state, RateWindow, ReceiverState};
 use crate::receivers::udp;
 use crate::video::decoder::{self, H264Decoder};
@@ -36,6 +36,8 @@ struct Shared {
     filtered: AtomicU64,
     queue_depth: AtomicUsize,
     queue_overflow: AtomicU64,
+    /// Datagrams dropped because they waited longer than MAX_QUEUE_AGE (decoding fell behind).
+    late_dropped: AtomicU64,
     access_units: AtomicU64,
     frames: AtomicU64,
     hardware_frames: AtomicU64,
@@ -111,6 +113,7 @@ pub struct Snapshot {
     pub queue_depth: u64,
     pub queue_capacity: u64,
     pub queue_overflow_datagrams: u64,
+    pub late_dropped_datagrams: u64,
     pub presenter_pending: u64,
     pub avg_decode_ms: Option<f64>,
     pub decoder_resets: u64,
@@ -151,6 +154,7 @@ impl Snapshot {
             queue_depth: 0,
             queue_capacity: QUEUE_CAPACITY as u64,
             queue_overflow_datagrams: 0,
+            late_dropped_datagrams: 0,
             presenter_pending: 0,
             avg_decode_ms: None,
             decoder_resets: 0,
@@ -341,6 +345,7 @@ impl Session {
             queue_depth: s.queue_depth.load(ld) as u64,
             queue_capacity: QUEUE_CAPACITY as u64,
             queue_overflow_datagrams: s.queue_overflow.load(ld),
+            late_dropped_datagrams: s.late_dropped.load(ld),
             presenter_pending: pc.pending,
             avg_decode_ms: (frames > 0).then(|| decode_us as f64 / frames as f64 / 1000.0),
             decoder_resets: s.decoder_resets.load(ld),
@@ -432,6 +437,19 @@ fn decode_loop(
                 s.queue_depth.fetch_sub(1, Ordering::Relaxed);
                 if s.stop.load(Ordering::Relaxed) {
                     break;
+                }
+                // Fallen behind: this datagram waited too long. Drop it and the rest of the backlog, and restart
+                // at the next keyframe (as after an interruption) instead of showing ever older video.
+                if arrived.elapsed() > MAX_QUEUE_AGE {
+                    let mut dropped = 1u64;
+                    while rx.try_recv().is_ok() {
+                        s.queue_depth.fetch_sub(1, Ordering::Relaxed);
+                        dropped += 1;
+                    }
+                    s.late_dropped.fetch_add(dropped, Ordering::Relaxed);
+                    dec.reset();
+                    s.decoder_resets.fetch_add(1, Ordering::Relaxed);
+                    continue;
                 }
                 // Resume after an interruption: drop parser/reference state
                 // so decoding restarts cleanly at the next random-access

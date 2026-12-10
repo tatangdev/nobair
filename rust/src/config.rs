@@ -91,15 +91,21 @@ impl Default for Timeouts {
     fn default() -> Self {
         Self {
             signal: Duration::from_millis(500),
-            frame: Duration::from_millis(500),
+            // No new picture for 250 ms (about 15 frames at 60 fps) is no longer "playing": a frozen picture
+            // must not stay live for long. The tile then keeps it dimmed.
+            frame: Duration::from_millis(250),
             poll: Duration::from_millis(50),
         }
     }
 }
 
-/// Bound on datagrams waiting between the network and decode threads.
-/// 2048 x 1400 B is about 2.9 MB, or roughly 0.5 s at 50 Mbit/s.
+/// Bound on datagrams waiting between the network and decode threads. Cosmostreamer sends about 125 datagrams a
+/// second of about 7.6 KB each (measured 2026-12-08), so this is about 16 s of video: a memory bound only. The
+/// latency bound is [`MAX_QUEUE_AGE`].
 pub const QUEUE_CAPACITY: usize = 2048;
+/// A datagram that waited longer than this in the queue means decoding has fallen behind: the backlog is dropped
+/// and decoding restarts at the next keyframe, rather than showing ever older video.
+pub const MAX_QUEUE_AGE: Duration = Duration::from_millis(300);
 /// Largest UDP payload we accept.
 pub const MAX_DATAGRAM: usize = 65_536;
 

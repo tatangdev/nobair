@@ -78,6 +78,7 @@ class SessionStatus {
     this.queueDepth = 0,
     this.queueCapacity = 0,
     this.queueOverflowDatagrams = 0,
+    this.lateDroppedDatagrams = 0,
     this.avgDecodeMs,
     this.decoderResets = 0,
     this.msSinceDatagram,
@@ -123,6 +124,9 @@ class SessionStatus {
   final int queueDepth;
   final int queueCapacity;
   final int queueOverflowDatagrams;
+
+  /// Dropped because decoding fell behind (waited over 300 ms in the queue); decoding restarts at a keyframe.
+  final int lateDroppedDatagrams;
   final double? avgDecodeMs;
   final int decoderResets;
   final int? msSinceDatagram;
@@ -164,6 +168,7 @@ class SessionStatus {
       queueDepth: i('queue_depth'),
       queueCapacity: i('queue_capacity'),
       queueOverflowDatagrams: i('queue_overflow_datagrams'),
+      lateDroppedDatagrams: i('late_dropped_datagrams'),
       avgDecodeMs: od('avg_decode_ms'),
       decoderResets: i('decoder_resets'),
       msSinceDatagram: oi('ms_since_datagram'),

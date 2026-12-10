@@ -225,6 +225,7 @@ pub fn status_json(s: &SessionStatus) -> String {
     o.u("queue_depth", Some(s.queue_depth));
     o.u("queue_capacity", Some(s.queue_capacity));
     o.u("queue_overflow_datagrams", Some(s.queue_overflow_datagrams));
+    o.u("late_dropped_datagrams", Some(s.late_dropped_datagrams));
     o.f("avg_decode_ms", s.avg_decode_ms);
     o.u("decoder_resets", Some(s.decoder_resets));
     o.u("ms_since_datagram", s.ms_since_datagram);

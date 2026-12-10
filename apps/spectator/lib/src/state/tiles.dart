@@ -164,6 +164,20 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
         message: 'Listening on ${s.listenAddress ?? 'UDP port $port'} · no data yet',
       );
     case SessionState.receiving:
+      // Data still arrives but no new picture for a moment (the decoder is waiting for a keyframe after an error
+      // or a reset). After pictures: keep the last one dimmed, never as live, rather than flash to black.
+      if (s.decodedFrames > 0) {
+        return TileView(
+          source: Source.dji,
+          state: TileState.receiving,
+          badge: badge,
+          title: 'Picture frozen',
+          message: 'Data still arriving · waiting for the next keyframe',
+          aspect: aspect,
+          showVideo: keepLastFrame,
+          dimVideo: keepLastFrame,
+        );
+      }
       return TileView(
         source: Source.dji,
         state: TileState.receiving,

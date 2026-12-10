@@ -93,6 +93,17 @@ void main() {
       expect(t.startable, isTrue);
     });
 
+    test('DJI pictures stopping while data arrives keeps the last one dimmed, not live', () {
+      final t = djiTile(
+        const SessionView(running: true, status: SessionStatus(state: SessionState.receiving, decodedFrames: 600)),
+        keepLastFrame: true,
+        port: 3000,
+      );
+      expect(t.state, TileState.receiving);
+      expect(t.title, 'Picture frozen');
+      expect(t.showVideo && t.dimVideo, isTrue);
+    });
+
     test('live with readout lines', () {
       final t = sdrTile(SdrView(running: true, status: sdrLive()), keepLastFrame: true, showReadout: true);
       expect(t.state, TileState.live);
