@@ -356,6 +356,23 @@ void main() {
       await stopAll(t, c);
     });
 
+    testWidgets('PiP: no swap button; a click on the inset swaps', (t) async {
+      final c = await bothLive(t);
+      await c.read(settingsProvider.notifier).setLayout(LayoutMode.pip);
+      await t.pump(const Duration(seconds: 1));
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(400, 400)); // over the large feed
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.byTooltip('Swap feeds (X)'), findsOneWidget, reason: 'only the inset offers it');
+      expect(c.read(settingsProvider).mainSource, Source.dji);
+      await t.tap(find.byKey(const ValueKey('inset-sdr')));
+      await t.pump(const Duration(seconds: 1));
+      expect(c.read(settingsProvider).mainSource, Source.sdr);
+      await stopAll(t, c);
+    });
+
     testWidgets('double-clicking a tile shows that feed alone', (t) async {
       final c = await bothLive(t);
       final tile = find.byKey(const ValueKey('tile-sdr'));

@@ -345,20 +345,32 @@ class _HomePageState extends ConsumerState<HomePage> {
                             ? const [BoxShadow(color: Color(0x99000000), blurRadius: 24, offset: Offset(0, 8))]
                             : const [],
                       ),
-                      // Double-click: the PiP inset swaps; any other tile goes fullscreen alone (or back). From raw
-                      // pointer events, so the tile's buttons are not delayed by a double-tap gesture.
-                      child: _DoubleClick(
-                        onDoubleClick: focus == null && spec.kind == LayoutKind.pip && x == spec.secondary
-                            ? () => ref.read(settingsProvider.notifier).swap()
-                            : () => focus == null ? _enterFocus(x) : _exitFocus(),
-                        child: shown(x) || stateOf(x).running
-                            ? tile(
-                                x,
-                                compact: spec.kind == LayoutKind.pip && x == spec.secondary,
-                                swappable: spec.kind != LayoutKind.single,
-                              )
-                            : const SizedBox.shrink(),
-                      ),
+                      // The PiP inset: a click swaps it with the large feed (it has no buttons of its own). Any
+                      // other tile: a double-click shows it fullscreen alone (or back), from raw pointer events so
+                      // the tile's buttons are not delayed by a double-tap gesture.
+                      child: focus == null && spec.kind == LayoutKind.pip && x == spec.secondary
+                          ? MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Tooltip(
+                                message: 'Swap feeds (X)',
+                                child: GestureDetector(
+                                  key: ValueKey('inset-${x.name}'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => ref.read(settingsProvider.notifier).swap(),
+                                  child: tile(x, compact: true),
+                                ),
+                              ),
+                            )
+                          : _DoubleClick(
+                              onDoubleClick: () => focus == null ? _enterFocus(x) : _exitFocus(),
+                              child: shown(x) || stateOf(x).running
+                                  ? tile(
+                                      x,
+                                      // PiP swaps by clicking the inset; Single has nothing beside it to swap with
+                                      swappable: spec.kind == LayoutKind.sideBySide,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
                     ),
                   ),
                 ),
