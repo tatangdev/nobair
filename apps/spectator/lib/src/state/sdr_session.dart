@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/native.dart';
 import '../sdr/channel_step.dart' show sameChannelMhz;
-import '../sdr/channels.dart' show VideoSystem;
+import '../sdr/channels.dart' show FpvChannel, VideoSystem;
 import '../sdr/sdr_backend.dart';
 import '../sdr/sdr_models.dart';
 import 'session.dart' show statusPollInterval;
@@ -28,6 +28,7 @@ class SdrView {
     this.scanScope = ScanScope.all,
     this.tuning = false,
     this.lockedSinceTune = false,
+    this.picked,
   });
   final bool running;
   final SdrStatus status;
@@ -43,6 +44,10 @@ class SdrView {
   /// not one that never came.
   final bool lockedSinceTune;
 
+  /// The named channel last picked (Tune grid, band button, ‹ ›). Frequency alone cannot tell R7 from F8
+  /// (both 5880 MHz); see channelOf.
+  final FpvChannel? picked;
+
   SdrView copyWith({
     bool? running,
     SdrStatus? status,
@@ -51,6 +56,8 @@ class SdrView {
     ScanScope? scanScope,
     bool? tuning,
     bool? lockedSinceTune,
+    FpvChannel? picked,
+    bool clearPicked = false,
   }) => SdrView(
     running: running ?? this.running,
     status: status ?? this.status,
@@ -58,6 +65,7 @@ class SdrView {
     scanScope: scanScope ?? this.scanScope,
     tuning: tuning ?? this.tuning,
     lockedSinceTune: lockedSinceTune ?? this.lockedSinceTune,
+    picked: clearPicked ? null : (picked ?? this.picked),
   );
 }
 
@@ -116,17 +124,19 @@ class SdrController extends Notifier<SdrView> {
 
   void stopScan() => _run(_b.stopScan);
 
-  void watch(ChannelRef c) {
+  /// Tune to [c]; [channel]: which named channel it is, when the user picked one by name.
+  void watch(ChannelRef c, {FpvChannel? channel}) {
     // Picking the channel already on screen (within sameChannelMhz: a scan tunes to the carrier it measured,
     // 5917.69 for R8, say, which the nominal frequency would only make worse) does nothing: a watch always restarts Kepyur's decoder, which
     // would blank the picture while it locks again.
     final w = state.status.radio?.watch;
     if (w != null && w.system == c.system && (w.mhz - c.mhz).abs() < sameChannelMhz) {
-      state = state.copyWith(clearError: true);
+      state = state.copyWith(clearError: true, picked: channel);
       return;
     }
     _run(() => _b.watch(c));
     if (state.error != null) return;
+    state = state.copyWith(picked: channel, clearPicked: channel == null);
     _retuned();
   }
 

@@ -38,8 +38,8 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
     final s = ref.watch(settingsProvider);
     final system = _system ?? current?.system ?? s.lastChannel?.system ?? VideoSystem.analog;
 
-    void tune(ChannelRef c) {
-      ref.read(sdrProvider.notifier).watch(c);
+    void tune(ChannelRef c, [FpvChannel? channel]) {
+      ref.read(sdrProvider.notifier).watch(c, channel: channel);
       // On failure stay open and go back to Channels, which shows the error.
       final failed = ref.read(sdrProvider).error != null;
       ref.read(panelProvider.notifier).open(failed ? Panel.channels : Panel.none);
@@ -158,7 +158,7 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                                               current != null &&
                                               current.system == system &&
                                               (current.mhz - c.mhz).abs() < 0.5,
-                                          onTap: () => tune(ChannelRef(c.mhz.toDouble(), system)),
+                                          onTap: () => tune(ChannelRef(c.mhz.toDouble(), system), c),
                                         ),
                                       ),
                                     ),

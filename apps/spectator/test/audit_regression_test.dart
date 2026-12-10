@@ -356,6 +356,11 @@ void main() {
     expect(sdr.calls.last, 'watch:5658:analog', reason: 'R8 -> R1 in the band');
     await t.tap(find.byKey(const ValueKey('quick-scan')));
     expect(sdr.calls.last, startsWith('scan:'));
+    expect(find.descendant(of: find.byKey(const ValueKey('quick-band')), matching: find.text('R')), findsOneWidget);
+    sdr.next = sdrLive(mhz: 5917, name: 'R8');
+    await t.tap(find.byKey(const ValueKey('quick-band')));
+    expect(sdr.calls.last, 'watch:5880:analog', reason: 'R8 -> F8');
+    expect(find.byKey(const ValueKey('quick-channels')), findsNothing);
     await t.tap(find.byKey(const ValueKey('quick-channel')));
     await t.pump();
     expect(c.read(panelProvider), Panel.channels);
