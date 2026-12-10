@@ -172,7 +172,21 @@ void main() {
       c.dispose();
     });
 
-    test('changing channel, or tuning the same one again, starts over', () async {
+    test('picking the channel already watched leaves the radio alone', () async {
+      final (c, sdr) = await setUpSdr(sdrLive(mhz: 5917.69, name: 'R8'));
+      final ctl = c.read(sdrProvider.notifier);
+      ctl.refresh();
+      ctl.watch(const ChannelRef(5917, VideoSystem.analog));
+      expect(sdr.calls.where((x) => x.startsWith('watch')), isEmpty);
+      expect(c.read(sdrProvider).tuning, isFalse);
+      expect(c.read(sdrProvider).lockedSinceTune, isTrue);
+      ctl.watch(const ChannelRef(5917, VideoSystem.hdzero));
+      expect(sdr.calls, contains('watch:5917:hdzero'), reason: 'another system is another channel');
+      ctl.stop();
+      c.dispose();
+    });
+
+    test('changing channel starts over', () async {
       final (c, sdr) = await setUpSdr(sdrLive(mhz: 5917, name: 'R8'));
       final ctl = c.read(sdrProvider.notifier);
       ctl.refresh();
@@ -185,7 +199,7 @@ void main() {
       sdr.next = sdrLive(mhz: 5880, name: 'R7');
       ctl.refresh();
       expect(c.read(sdrProvider).lockedSinceTune, isTrue);
-      ctl.watch(const ChannelRef(5880, VideoSystem.analog));
+      ctl.watch(const ChannelRef(5917, VideoSystem.analog));
       expect(c.read(sdrProvider).tuning, isTrue);
       expect(c.read(sdrProvider).lockedSinceTune, isFalse);
       ctl.stop();

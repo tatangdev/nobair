@@ -115,10 +115,20 @@ class SdrController extends Notifier<SdrView> {
 
   void stopScan() => _run(_b.stopScan);
 
+  /// Within this of the channel already watched (same system) a pick is that channel: no retune. A scan tunes
+  /// to the carrier it measured (5917.69 for R8, say), which the nominal frequency would only make worse.
+  static const _sameChannelMhz = 1.5;
+
   void watch(ChannelRef c) {
+    // Picking the channel already on screen does nothing: a watch always restarts Kepyur's decoder, which
+    // would blank the picture while it locks again.
+    final w = state.status.radio?.watch;
+    if (w != null && w.system == c.system && (w.mhz - c.mhz).abs() < _sameChannelMhz) {
+      state = state.copyWith(clearError: true);
+      return;
+    }
     _run(() => _b.watch(c));
     if (state.error != null) return;
-    // Tuning starts now, even on the channel already watched (the decoder re-acquires).
     _retuned();
   }
 
