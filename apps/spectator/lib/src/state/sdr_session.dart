@@ -119,6 +119,10 @@ class SdrController extends Notifier<SdrView> {
     _run(() => _b.watch(c));
     if (state.error != null) return;
     // Tuning starts now, even on the channel already watched (the decoder re-acquires).
+    _retuned();
+  }
+
+  void _retuned() {
     _tunedAt = ref.read(sdrClockProvider)();
     _watched = null;
     state = state.copyWith(tuning: true, lockedSinceTune: false);
@@ -133,10 +137,13 @@ class SdrController extends Notifier<SdrView> {
   bool _pendingConfig = false;
 
   void configure(SdrSettings s) {
+    final formatChanged = ref.read(settingsProvider).sdr.hdzFormat != s.hdzFormat;
     ref.read(settingsProvider.notifier).setSdr(s);
     if (!state.running) return;
     if (state.status.phase == SdrPhase.ready) {
       _run(() => _b.configure(s));
+      // A new HDZero format makes the decoder lock again: that is tuning, not a lost signal.
+      if (formatChanged && state.error == null && state.status.radio?.watch?.system == VideoSystem.hdzero) _retuned();
     } else {
       _pendingConfig = true;
     }

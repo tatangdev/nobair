@@ -108,16 +108,15 @@ void main() {
       expect(t.title, 'Signal lost');
     });
 
-    test('while tuning, unlocked video plays without a warning', () {
+    test('while tuning, frames before the lock show tuning, not a warning or an old picture', () {
       final t = sdrTile(
         SdrView(running: true, status: sdrLive(locked: false), tuning: true),
         keepLastFrame: true,
         showReadout: true,
       );
       expect(t.state, TileState.tuning);
-      expect(t.showVideo, isTrue);
-      expect(t.dimVideo, isFalse);
-      expect(t.title, isNull);
+      expect(t.title, 'Tuning');
+      expect(t.showVideo, isFalse, reason: 'a frame of the previous channel can arrive just after a retune');
     });
 
     test('while tuning with no frames yet, says tuning, not no signal', () {
@@ -139,6 +138,7 @@ void main() {
       );
       expect(t.state, TileState.waiting);
       expect(t.title, 'Waiting for video');
+      expect(t.showVideo, isFalse);
     });
 
     test('readout can be hidden', () {

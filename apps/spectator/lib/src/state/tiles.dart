@@ -311,19 +311,18 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       showVideo: true,
     );
   }
-  // Just picked and not locked yet (Kepyur's "Tuning"): the decoder needs about a second to lock. Show what
-  // already arrives, without a warning.
+  // Just picked and not locked yet (Kepyur's "Tuning"): the decoder needs about a second to lock, which is not a
+  // lost signal. No picture until it locks, as in Kepyur: a frame of the previous channel can still arrive just
+  // after a retune.
   if (v.tuning) {
     return TileView(
       source: Source.sdr,
       state: TileState.tuning,
       badge: badge,
       pillDetail: channelLabel(w.mhz),
-      title: fresh ? null : 'Tuning',
-      message: fresh ? null : 'Tuned to ${channelLabel(w.mhz)} · locking on',
+      title: 'Tuning',
+      message: 'Tuned to ${channelLabel(w.mhz)} · locking on',
       readout: readout,
-      aspect: s.aspectRatio,
-      showVideo: fresh,
     );
   }
   if (s.frames > 0 && v.lockedSinceTune) {
@@ -342,7 +341,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       dimVideo: keepLastFrame,
     );
   }
-  // Never locked since it was picked: no signal yet (any frames are from a signal too weak to lock).
+  // Never locked since it was picked: no signal yet. No picture (see tuning above).
   return TileView(
     source: Source.sdr,
     state: TileState.waiting,
@@ -350,9 +349,6 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
     title: 'Waiting for video',
     message: 'Tuned to ${channelLabel(w.mhz)} · no ${w.system == VideoSystem.hdzero ? 'HDZero' : 'analog'} signal yet',
     readout: readout,
-    aspect: s.aspectRatio,
-    showVideo: keepLastFrame && s.frames > 0,
-    dimVideo: true,
   );
 }
 

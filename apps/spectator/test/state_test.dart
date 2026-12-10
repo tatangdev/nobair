@@ -149,6 +149,29 @@ void main() {
       c.dispose();
     });
 
+    test('a new HDZero format starts tuning over', () async {
+      final hdz = SdrStatus.fromJson({
+        'phase': 'ready',
+        'frames': 300,
+        'ms_since_frame': 20,
+        'radio': {
+          'open': true,
+          'mode': 'watch',
+          'watch': {'kind': 'hdz', 'mhz': 5695.0, 'name': 'R2', 'locked': true, 'fps': 60, 'bars': 4},
+        },
+      });
+      final (c, _) = await setUpSdr(hdz);
+      final ctl = c.read(sdrProvider.notifier);
+      ctl.refresh();
+      expect(c.read(sdrProvider).lockedSinceTune, isTrue);
+      ctl.configure(c.read(settingsProvider).sdr.copyWith(hdzFormat: '540p90'));
+      expect(c.read(sdrProvider).tuning, isTrue);
+      expect(c.read(sdrProvider).lockedSinceTune, isFalse);
+      await Future<void>.delayed(Duration.zero); // let the settings save finish
+      ctl.stop();
+      c.dispose();
+    });
+
     test('changing channel, or tuning the same one again, starts over', () async {
       final (c, sdr) = await setUpSdr(sdrLive(mhz: 5917, name: 'R8'));
       final ctl = c.read(sdrProvider.notifier);
