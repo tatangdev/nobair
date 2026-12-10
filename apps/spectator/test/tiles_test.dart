@@ -24,7 +24,7 @@ void main() {
     test('signal loss: last frame dimmed when kept, hidden otherwise; never live', () {
       const v = SessionView(
         running: true,
-        status: SessionStatus(state: SessionState.interrupted, msSinceDatagram: 2400),
+        status: SessionStatus(state: SessionState.interrupted, msSinceDatagram: 2400, decodedFrames: 120),
       );
       final kept = djiTile(v, keepLastFrame: true, port: 3000);
       expect(kept.state, TileState.lost);
@@ -32,6 +32,33 @@ void main() {
       expect(kept.message, contains('last frame from 2.4 s'));
       final hidden = djiTile(v, keepLastFrame: false, port: 3000);
       expect(hidden.showVideo, isFalse);
+    });
+
+    test('signal loss before any picture claims no last frame', () {
+      final t = djiTile(
+        const SessionView(running: true, status: SessionStatus(state: SessionState.interrupted, msSinceDatagram: 2400)),
+        keepLastFrame: true,
+        port: 3000,
+      );
+      expect(t.state, TileState.lost);
+      expect(t.showVideo, isFalse);
+      expect(t.message, 'No video for 2.4 s · resumes automatically');
+    });
+
+    test('a sender filter dropping everything says so, not "no data yet"', () {
+      final t = djiTile(
+        const SessionView(running: true, status: SessionStatus(state: SessionState.waiting, filteredDatagrams: 40)),
+        keepLastFrame: true,
+        port: 3000,
+      );
+      expect(t.state, TileState.waiting);
+      expect(t.message, contains('Only accept video from'));
+    });
+
+    test('a stalled decoder with the last frame hidden does not say "frozen"', () {
+      const v = SessionView(running: true, status: SessionStatus(state: SessionState.receiving, decodedFrames: 120));
+      expect(djiTile(v, keepLastFrame: true, port: 3000).title, 'Picture frozen');
+      expect(djiTile(v, keepLastFrame: false, port: 3000).title, 'Waiting for a keyframe');
     });
 
     test('live shows info line', () {
@@ -138,7 +165,10 @@ void main() {
       final t = sdrTile(SdrView(running: true, status: sdrLive(locked: false, ms: 2400)), keepLastFrame: true);
       expect(t.state, TileState.waiting);
       expect(t.title, 'Waiting for video');
+      expect(t.message, 'No analog signal on this channel yet');
       expect(t.showVideo, isFalse);
+      final locked = sdrTile(SdrView(running: true, status: sdrLive(frames: 0, ms: 0)), keepLastFrame: true);
+      expect(locked.message, 'Signal found · waiting for the first picture', reason: 'locked is not "no signal"');
     });
 
     test('an unstable USB link is a warning, a fallback a note', () {

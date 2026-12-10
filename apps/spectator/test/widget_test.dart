@@ -120,7 +120,8 @@ void main() {
   });
 
   testWidgets('signal lost keeps the last frame dimmed and labelled', (t) async {
-    final dji = FakeBackend()..next = const SessionStatus(state: SessionState.interrupted, msSinceDatagram: 2400);
+    final dji = FakeBackend()
+      ..next = const SessionStatus(state: SessionState.interrupted, msSinceDatagram: 2400, decodedFrames: 120);
     final c = await pump(t, dji);
     c.read(sessionProvider.notifier).start();
     await settle(t, c);

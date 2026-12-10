@@ -140,7 +140,11 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
         state: TileState.waiting,
         badge: badge,
         title: 'Waiting for video',
-        message: 'Listening on ${s.listenAddress ?? 'UDP port $port'} · no data yet',
+        // Datagrams from another sender than "Only accept video from" are dropped: say so, or a wrong filter
+        // looks like no data at all.
+        message: s.filteredDatagrams > 0
+            ? 'Ignoring data from other senders · check "Only accept video from" in Settings'
+            : 'Listening on ${s.listenAddress ?? 'UDP port $port'} · no data yet',
       );
     case SessionState.receiving:
       // Data still arrives but no new picture for a moment (the decoder is waiting for a keyframe after an error
@@ -150,8 +154,11 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
           source: Source.dji,
           state: TileState.receiving,
           badge: badge,
-          title: 'Picture frozen',
-          message: 'Data still arriving · waiting for the next keyframe',
+          // "frozen" only when the frozen picture is on screen
+          title: keepLastFrame ? 'Picture frozen' : 'Waiting for a keyframe',
+          message: keepLastFrame
+              ? 'Data still arriving · waiting for the next keyframe'
+              : 'Data still arriving · the picture resumes at the next keyframe',
           aspect: aspect,
           showVideo: keepLastFrame,
           dimVideo: keepLastFrame,
@@ -181,17 +188,19 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
         showVideo: true,
       );
     case SessionState.interrupted:
+      // a last frame only if one was ever decoded (data can stop before the first picture)
+      final keep = keepLastFrame && s.decodedFrames > 0;
       return TileView(
         source: Source.dji,
         state: TileState.lost,
         badge: badge,
         title: 'Signal lost',
-        message: keepLastFrame
+        message: keep
             ? 'Showing last frame from ${_ago(s.msSinceDatagram)} ago · resumes automatically'
             : 'No video for ${_ago(s.msSinceDatagram)} · resumes automatically',
         aspect: aspect,
-        showVideo: keepLastFrame,
-        dimVideo: keepLastFrame,
+        showVideo: keep,
+        dimVideo: keep,
       );
   }
 }
@@ -317,13 +326,13 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame}) {
       dimVideo: keepLastFrame,
     );
   }
-  // Never locked since it was picked: no signal yet. No picture (see tuning above).
+  // Never locked since it was picked: no signal yet, or locked with no picture yet. No picture (see tuning above).
   return TileView(
     source: Source.sdr,
     state: TileState.waiting,
     badge: badge,
     title: 'Waiting for video',
-    message: 'No analog signal on this channel yet',
+    message: w.locked ? 'Signal found · waiting for the first picture' : 'No analog signal on this channel yet',
   );
 }
 

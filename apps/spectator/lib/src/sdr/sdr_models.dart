@@ -8,26 +8,37 @@ import 'channels.dart';
 enum Diversity { one, combine, best }
 
 /// An analog channel by its frequency.
-class ChannelRef {
-  const ChannelRef(this.mhz);
-  final double mhz;
-  double get hz => mhz * 1e6;
-  String get label => channelLabel(mhz);
+/// How close two frequencies must be to count as the same channel: a scan tunes to the carrier it measured
+/// (5917.69 for R8, say). Channels this close (R3 5732 / B1 5733) are the same signal to the receiver.
+const sameChannelMhz = 1.5;
 
-  Map<String, Object> toJson() => {'mhz': mhz};
+class ChannelRef {
+  const ChannelRef(this.mhz, {this.name});
+  final double mhz;
+
+  /// Which named channel, when known (5880 MHz is both R7 and F8).
+  final String? name;
+  double get hz => mhz * 1e6;
+  String get label => name == null ? channelLabel(mhz) : '$name · ${mhz.round()} MHz';
+
+  Map<String, Object> toJson() => {'mhz': mhz, 'name': ?name};
 
   /// Null for anything that is not an analog channel (a saved HDZero one from before 2026-12-10 included).
   static ChannelRef? fromJson(Object? j) {
     if (j is! Map) return null;
     final m = (j['mhz'] as num?)?.toDouble();
     if (m == null || j['system'] == 'hdzero') return null;
-    return ChannelRef(m);
+    final n = j['name'];
+    return ChannelRef(m, name: n is String && n.isNotEmpty ? n : null);
   }
 
+  /// The same channel ([sameChannelMhz]); the name does not count.
   @override
-  bool operator ==(Object other) => other is ChannelRef && (other.mhz - mhz).abs() < 0.5;
+  bool operator ==(Object other) => other is ChannelRef && (other.mhz - mhz).abs() < sameChannelMhz;
+
+  // Equality has a tolerance, so equal refs can round differently: one bucket (the lists are a few entries).
   @override
-  int get hashCode => mhz.round().hashCode;
+  int get hashCode => 0;
 }
 
 class Pilot {

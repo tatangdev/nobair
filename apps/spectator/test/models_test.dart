@@ -75,6 +75,11 @@ void main() {
     expect(a == const ChannelRef(5769.2), isTrue);
     expect(a == const ChannelRef(5800), isFalse);
     expect(ChannelRef.fromJson(a.toJson()), a);
+    expect(a == const ChannelRef(5769.69), isTrue, reason: 'a scan-tuned carrier is the same channel');
+    final f8 = ChannelRef.fromJson(const ChannelRef(5880, name: 'F8').toJson())!;
+    expect(f8.name, 'F8');
+    expect(f8.label, 'F8 · 5880 MHz', reason: 'not R7, the nearest by frequency');
+    expect(ChannelRef.fromJson({'mhz': 5880.0})!.name, isNull, reason: 'saved before names were kept');
     expect(
       ChannelRef.fromJson({'mhz': 5695.0, 'system': 'hdzero'}),
       isNull,

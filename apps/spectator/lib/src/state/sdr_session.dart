@@ -4,8 +4,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/native.dart';
-import '../sdr/channel_step.dart' show sameChannelMhz;
-import '../sdr/channels.dart' show FpvChannel;
+import '../sdr/channel_step.dart' show channelOf;
+import '../sdr/channels.dart' show FpvChannel, channelNamed;
 import '../sdr/sdr_backend.dart';
 import '../sdr/sdr_models.dart';
 import 'session.dart' show statusPollInterval;
@@ -90,7 +90,7 @@ class SdrController extends Notifier<SdrView> {
     _pendingConfig = false; // start() already applies the saved settings
     _watched = null;
     _tunedAt = null;
-    state = SdrView(running: true, status: _b.status());
+    state = SdrView(running: true, status: _b.status(), picked: _named(s.lastChannel));
     _poll?.cancel();
     _poll = Timer.periodic(statusPollInterval, (_) => refresh());
   }
@@ -192,11 +192,19 @@ class SdrController extends Notifier<SdrView> {
       _pendingConfig = false;
       _apply(ref.read(settingsProvider).sdr);
     }
-    // Remember a channel once it shows video.
+    // Remember a channel once it shows video, with its name (R7 and F8 are both 5880 MHz).
     final w = st.radio?.watch;
     if (w != null && w.locked && st.frames > 0 && (st.msSinceFrame ?? 1 << 30) < 1000) {
-      ref.read(settingsProvider.notifier).rememberChannel(ChannelRef(w.mhz));
+      ref
+          .read(settingsProvider.notifier)
+          .rememberChannel(ChannelRef(w.mhz, name: channelOf(w, picked: state.picked)?.name));
     }
+  }
+
+  /// The named channel [c] was saved as (null: none or unknown).
+  static FpvChannel? _named(ChannelRef? c) {
+    final x = channelNamed(c?.name);
+    return x != null && (x.mhz - c!.mhz).abs() < sameChannelMhz ? x : null;
   }
 
   (bool, bool) _tuneState(WatchInfo? w) {

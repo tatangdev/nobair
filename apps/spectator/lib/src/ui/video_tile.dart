@@ -349,8 +349,8 @@ class _Message extends StatelessWidget {
             const SizedBox(height: 14),
             TileControls(
               child: AppButton(
-                label: 'Start',
-                icon: Icons.play_arrow_rounded,
+                label: 'Try again',
+                icon: Icons.refresh_rounded,
                 kind: ButtonKind.primary,
                 onPressed: onStart,
               ),

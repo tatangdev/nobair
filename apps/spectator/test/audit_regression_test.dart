@@ -256,6 +256,29 @@ void main() {
     expect(c.read(settingsProvider).receiver.port, 3001);
   });
 
+  testWidgets('a DJI field error goes away once the value is fixed', (t) async {
+    final c = await pump(t, FakeBackend());
+    c.read(panelProvider.notifier).open(Panel.settings);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(
+      find
+          .descendant(of: find.byKey(const ValueKey('settings-sheet')), matching: find.text('DJI · Cosmostreamer'))
+          .first,
+    );
+    await t.pump(const Duration(seconds: 1));
+    final port = find.byKey(const ValueKey('port-field'));
+    await t.enterText(port, '0');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Port must be 1-65535'), findsOneWidget);
+    await t.enterText(port, '3001');
+    await t.pump();
+    await t.pump(const Duration(seconds: 1)); // the error fades out
+    expect(c.read(settingsProvider).receiver.port, 3001);
+    expect(t.widget<TextField>(port).decoration?.errorText, isNull);
+    expect(find.text('Port must be 1-65535'), findsNothing);
+  });
+
   testWidgets('a weak analog feed still lets the toolbar auto-hide', (t) async {
     final sdr = FakeSdr()..next = sdrLive(bars: 1);
     final c = await pump(t, FakeBackend(), sdr: sdr);

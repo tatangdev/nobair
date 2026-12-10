@@ -27,6 +27,14 @@ final List<FpvChannel> allChannels = [
     for (var i = 0; i < 8; i++) FpvChannel(b, i + 1, _table[b]![i]),
 ];
 
+/// The channel called [name] ('R8'), or null.
+FpvChannel? channelNamed(String? name) {
+  for (final c in allChannels) {
+    if (c.name == name) return c;
+  }
+  return null;
+}
+
 List<FpvChannel> band(String b) => allChannels.where((c) => c.band == b).toList();
 
 /// Nearest named channel within [maxOffMhz] (R first, as Kepyur lists it).

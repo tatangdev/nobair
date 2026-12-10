@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpv_spectator/src/receiver/models.dart';
+import 'package:fpv_spectator/src/sdr/channels.dart' show channelNamed;
 import 'package:fpv_spectator/src/sdr/sdr_models.dart';
 import 'package:fpv_spectator/src/state/sdr_session.dart';
 import 'package:fpv_spectator/src/state/session.dart';
@@ -84,6 +85,23 @@ void main() {
     ctl.scan();
     ctl.watch(const ChannelRef(5695));
     expect(sdr.calls, containsAllInOrder(['scan', 'watch:5695']));
+    ctl.stop();
+    c.dispose();
+  });
+
+  test('the picked channel name survives a restart (R7 and F8 are both 5880 MHz)', () async {
+    final sdr = FakeSdr()..next = sdrLive(mhz: 5880, name: 'R7');
+    final c = ProviderContainer(overrides: await testOverrides(FakeBackend(), sdr: sdr));
+    final ctl = c.read(sdrProvider.notifier);
+    ctl.start();
+    ctl.refresh();
+    ctl.watch(const ChannelRef(5880), channel: channelNamed('F8'));
+    ctl.refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(c.read(settingsProvider).lastChannel?.name, 'F8');
+    ctl.stop();
+    ctl.start();
+    expect(c.read(sdrProvider).picked?.name, 'F8');
     ctl.stop();
     c.dispose();
   });

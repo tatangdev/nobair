@@ -41,6 +41,14 @@ class _DjiReceiverFieldsState extends ConsumerState<DjiReceiverFields> {
   /// Save the fields as typed when they are all valid, without showing errors (those appear on Enter), so the
   /// port typed is the one the next start uses however the page is left.
   void _saveIfValid(String _) {
+    // An error already shown follows the typing, so it goes away once the value is fixed.
+    if (_portError != null || _bindError != null || _filterError != null) {
+      setState(() {
+        if (_portError != null) _portError = validatePort(_port.text);
+        if (_bindError != null) _bindError = validateOptionalIp(_bind.text);
+        if (_filterError != null) _filterError = validateOptionalIp(_filter.text);
+      });
+    }
     if (validatePort(_port.text) != null ||
         validateOptionalIp(_bind.text) != null ||
         validateOptionalIp(_filter.text) != null) {

@@ -14,7 +14,7 @@ import 'widgets.dart';
 enum _Page { video, dji, sdr, about }
 
 /// Full-window settings with a back link, like Tune manually. Options that
-/// cost CPU or add latency say so.
+/// cost CPU say so.
 class SettingsSheet extends ConsumerStatefulWidget {
   const SettingsSheet({super.key});
   @override
@@ -141,12 +141,13 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
         void set(SdrSettings x) => ref.read(sdrProvider.notifier).configure(x);
         return _Section(
           title: 'Analog receiver',
-          subtitle: 'Settings that cost CPU or add latency say so.',
+          subtitle: 'Settings that cost CPU say so.',
           rows: [
             _Row(
               title: 'Colour filter',
               cpu: true,
-              desc: 'Fewer rainbow fringes on fine detail and OSD text. Uses more CPU. Takes effect on the next tune.',
+              desc:
+                  'Fewer rainbow fringes on fine detail and OSD text. Uses more CPU. Applies at once: the picture re-locks for a moment.',
               control: AppToggle(
                 value: sdr.colourFilter,
                 onChanged: (v) => set(sdr.copyWith(colourFilter: v)),

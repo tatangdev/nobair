@@ -2,10 +2,6 @@
 import 'channels.dart';
 import 'sdr_models.dart';
 
-/// How close a frequency must be to count as the channel being watched (a scan tunes to the measured carrier,
-/// e.g. 5917.69 for R8).
-const sameChannelMhz = 1.5;
-
 /// A channel to tune: the frequency and, when it is a named one, which (5880 MHz is both R7 and F8).
 typedef ChannelPick = ({ChannelRef ref, FpvChannel? channel});
 

@@ -183,7 +183,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   /// Remember a channel that showed video (most recent first, no duplicates).
   Future<void> rememberChannel(ChannelRef c) async {
-    if (state.recent.isNotEmpty && state.recent.first == c) return;
+    if (state.recent.isNotEmpty && state.recent.first == c && state.recent.first.name == c.name) return;
     final list = [c, ...state.recent.where((r) => r != c)].take(maxRecent).toList();
     state = state.copyWith(recent: list);
     await _p.setString(_kRecent, jsonEncode(list.map((e) => e.toJson()).toList()));

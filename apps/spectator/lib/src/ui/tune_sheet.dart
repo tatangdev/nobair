@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../sdr/channel_step.dart' show channelOf;
 import '../sdr/channels.dart';
 import '../sdr/sdr_models.dart';
 import '../state/sdr_session.dart';
@@ -27,12 +28,9 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
     // Only what the sheet shows, so status polls don't rebuild the grid.
     // Tuning needs a ready receiver (the sheet also closes when it stops).
     final ready = ref.watch(sdrProvider.select((v) => v.running && v.status.phase == SdrPhase.ready));
-    final current = ref.watch(
-      sdrProvider.select((v) {
-        final w = v.status.radio?.watch;
-        return w == null ? null : ChannelRef(w.mhz);
-      }),
-    );
+    // The named channel on air: the one picked (R7 or F8), or the nearest to a scan-tuned carrier.
+    final current = ref.watch(sdrProvider.select((v) => channelOf(v.status.radio?.watch, picked: v.picked)?.name));
+    final currentMhz = ref.watch(sdrProvider.select((v) => v.status.radio?.watch?.mhz));
     final s = ref.watch(settingsProvider);
 
     void tune(ChannelRef c, [FpvChannel? channel]) {
@@ -87,13 +85,16 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                             // also press a focused control.
                             canRequestFocus: false,
                             borderRadius: BorderRadius.circular(R.card),
-                            onTap: ready ? () => tune(r) : null,
+                            onTap: ready ? () => tune(r, channelNamed(r.name)) : null,
                             child: RaisedCard(
-                              selected: r == current,
+                              selected:
+                                  currentMhz != null &&
+                                  r == ChannelRef(currentMhz) &&
+                                  (r.name == null || r.name == current),
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [Text(channelLabel(r.mhz), style: T.monoStrong.copyWith(fontSize: 15))],
+                                children: [Text(r.label, style: T.monoStrong.copyWith(fontSize: 15))],
                               ),
                             ),
                           ),
@@ -139,7 +140,7 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
                                         child: _Cell(
                                           channel: c,
                                           enabled: ready,
-                                          selected: current != null && (current.mhz - c.mhz).abs() < 0.5,
+                                          selected: c.name == current,
                                           onTap: () => tune(ChannelRef(c.mhz.toDouble()), c),
                                         ),
                                       ),
