@@ -58,18 +58,14 @@ void main() {
 
   group('analog / HDZero tile', () {
     test('not running is off and startable', () {
-      final t = sdrTile(const SdrView(), keepLastFrame: true, showReadout: true);
+      final t = sdrTile(const SdrView(), keepLastFrame: true);
       expect(t.state, TileState.off);
       expect(t.startable, isTrue);
     });
 
     test('opening, then error with message', () {
       expect(
-        sdrTile(
-          const SdrView(running: true, status: SdrStatus(phase: SdrPhase.opening)),
-          keepLastFrame: true,
-          showReadout: true,
-        ).state,
+        sdrTile(const SdrView(running: true, status: SdrStatus(phase: SdrPhase.opening)), keepLastFrame: true).state,
         TileState.opening,
       );
       final e = sdrTile(
@@ -78,7 +74,6 @@ void main() {
           status: SdrStatus(phase: SdrPhase.error, error: 'No supported USB Wi-Fi adapter found.'),
         ),
         keepLastFrame: true,
-        showReadout: true,
       );
       expect(e.state, TileState.error);
       expect(e.message, contains('adapter'));
@@ -105,37 +100,25 @@ void main() {
       expect(t.showVideo && t.dimVideo, isTrue);
     });
 
-    test('live with readout lines', () {
-      final t = sdrTile(SdrView(running: true, status: sdrLive()), keepLastFrame: true, showReadout: true);
+    test('live: channel in the badge, fps in the pill', () {
+      final t = sdrTile(SdrView(running: true, status: sdrLive()), keepLastFrame: true);
       expect(t.state, TileState.live);
       expect(t.badge, 'Analog · R4', reason: 'the channel once: its name in the badge');
-      expect(t.readout, ['NTSC · A 12  B 9 dB · 8 ms'], reason: 'no channel or fps: the badge and pill have them');
     });
 
     test('weak signal at one bar', () {
-      expect(
-        sdrTile(SdrView(running: true, status: sdrLive(bars: 1)), keepLastFrame: true, showReadout: true).state,
-        TileState.weak,
-      );
+      expect(sdrTile(SdrView(running: true, status: sdrLive(bars: 1)), keepLastFrame: true).state, TileState.weak);
     });
 
     test('stale frames mean signal lost, last frame dimmed', () {
-      final t = sdrTile(
-        SdrView(running: true, status: sdrLive(ms: 2400), lockedSinceTune: true),
-        keepLastFrame: true,
-        showReadout: true,
-      );
+      final t = sdrTile(SdrView(running: true, status: sdrLive(ms: 2400), lockedSinceTune: true), keepLastFrame: true);
       expect(t.state, TileState.lost);
       expect(t.dimVideo, isTrue);
       expect(t.title, 'Signal lost');
     });
 
     test('while tuning, frames before the lock show tuning, not a warning or an old picture', () {
-      final t = sdrTile(
-        SdrView(running: true, status: sdrLive(locked: false), tuning: true),
-        keepLastFrame: true,
-        showReadout: true,
-      );
+      final t = sdrTile(SdrView(running: true, status: sdrLive(locked: false), tuning: true), keepLastFrame: true);
       expect(t.state, TileState.tuning);
       expect(t.title, 'Tuning');
       expect(t.showVideo, isFalse, reason: 'a frame of the previous channel can arrive just after a retune');
@@ -145,7 +128,6 @@ void main() {
       final t = sdrTile(
         SdrView(running: true, status: sdrLive(locked: false, frames: 0, ms: 0), tuning: true),
         keepLastFrame: true,
-        showReadout: true,
       );
       expect(t.state, TileState.tuning);
       expect(t.title, 'Tuning');
@@ -153,38 +135,19 @@ void main() {
     });
 
     test('never locked since the tune is waiting, not signal lost', () {
-      final t = sdrTile(
-        SdrView(running: true, status: sdrLive(locked: false, ms: 2400)),
-        keepLastFrame: true,
-        showReadout: true,
-      );
+      final t = sdrTile(SdrView(running: true, status: sdrLive(locked: false, ms: 2400)), keepLastFrame: true);
       expect(t.state, TileState.waiting);
       expect(t.title, 'Waiting for video');
       expect(t.showVideo, isFalse);
     });
 
     test('an unstable USB link is a warning, a fallback a note', () {
-      final bad = sdrTile(
-        SdrView(running: true, status: sdrLive(usb: 'unstable')),
-        keepLastFrame: true,
-        showReadout: false,
-      );
+      final bad = sdrTile(SdrView(running: true, status: sdrLive(usb: 'unstable')), keepLastFrame: true);
       expect(bad.state, TileState.weak);
       expect(bad.pillDetail, 'USB unstable');
-      final fb = sdrTile(
-        SdrView(running: true, status: sdrLive(usb: 'fallback')),
-        keepLastFrame: true,
-        showReadout: false,
-      );
+      final fb = sdrTile(SdrView(running: true, status: sdrLive(usb: 'fallback')), keepLastFrame: true);
       expect(fb.state, TileState.live);
       expect(fb.pillDetail, contains('USB fallback'));
-    });
-
-    test('readout can be hidden', () {
-      expect(
-        sdrTile(SdrView(running: true, status: sdrLive()), keepLastFrame: true, showReadout: false).readout,
-        isEmpty,
-      );
     });
   });
 

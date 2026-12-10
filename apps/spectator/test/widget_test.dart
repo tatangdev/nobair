@@ -112,7 +112,7 @@ void main() {
     expect(find.byKey(const ValueKey('tile-sdr')), findsOneWidget);
     expect(find.byKey(const ValueKey('texture-dji')), findsOneWidget);
     expect(find.byKey(const ValueKey('texture-sdr')), findsOneWidget);
-    expect(find.text('NTSC · A 12  B 9 dB · 8 ms'), findsOneWidget, reason: 'link readout');
+    expect(find.textContaining('dB'), findsNothing, reason: 'link numbers are in Diagnostics, not on the video');
     await stopAll(t, c);
   });
 

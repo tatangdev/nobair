@@ -4,7 +4,6 @@
 /// unit-tested without native code.
 library;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../receiver/models.dart';
@@ -41,7 +40,6 @@ class TileView {
     this.pillDetail,
     this.title,
     this.message,
-    this.readout = const [],
     this.info,
     this.aspect,
     this.showVideo = false,
@@ -56,9 +54,6 @@ class TileView {
   /// Centre message (null while live).
   final String? title;
   final String? message;
-
-  /// Link readout lines (analog/HDZero) shown bottom-left.
-  final List<String> readout;
 
   /// One-line stream info (DJI) shown bottom-left.
   final String? info;
@@ -80,7 +75,6 @@ class TileView {
       other.pillDetail == pillDetail &&
       other.title == title &&
       other.message == message &&
-      listEquals(other.readout, readout) &&
       other.info == info &&
       other.aspect == aspect &&
       other.showVideo == showVideo &&
@@ -88,20 +82,8 @@ class TileView {
       other.startable == startable;
 
   @override
-  int get hashCode => Object.hash(
-    source,
-    state,
-    badge,
-    pillDetail,
-    title,
-    message,
-    Object.hashAll(readout),
-    info,
-    aspect,
-    showVideo,
-    dimVideo,
-    startable,
-  );
+  int get hashCode =>
+      Object.hash(source, state, badge, pillDetail, title, message, info, aspect, showVideo, dimVideo, startable);
 }
 
 /// What each tile shows. Recomputed on every status poll, but dependents
@@ -115,11 +97,7 @@ final tileProvider = Provider.family<TileView, Source>((ref, source) {
       keepLastFrame: keep,
       port: ref.watch(settingsProvider.select((s) => s.receiver.port)),
     ),
-    Source.sdr => sdrTile(
-      ref.watch(sdrProvider),
-      keepLastFrame: keep,
-      showReadout: ref.watch(settingsProvider.select((s) => s.showReadout)),
-    ),
+    Source.sdr => sdrTile(ref.watch(sdrProvider), keepLastFrame: keep),
   };
 });
 
@@ -227,22 +205,8 @@ String _sdrBadge(SdrStatus s, {FpvChannel? picked}) {
   return '${w.system == VideoSystem.hdzero ? 'HDZero' : 'Analog'} · ${c?.name ?? '${w.mhz.round()} MHz'}';
 }
 
-/// What the badge and pill do not say, on one line: the analog standard (or HDZero), signal and latency.
-List<String> sdrReadout(SdrStatus s) {
-  final r = s.radio;
-  final w = r?.watch;
-  if (r == null || w == null) return const [];
-  final sys = w.system == VideoSystem.hdzero ? 'HDZero' : (r.std == null || r.std == '?' ? 'Analog' : r.std!);
-  final snr = r.antSnrDb;
-  final signal = snr.length >= 2
-      ? 'A ${snr[0].toStringAsFixed(0)}  B ${snr[1].toStringAsFixed(0)} dB'
-      : snr.length == 1
-      ? 'SNR ${snr[0].toStringAsFixed(0)} dB'
-      : 'Signal ${'▮' * w.bars.clamp(0, 4)}${'▯' * (4 - w.bars.clamp(0, 4))}';
-  return ['$sys · $signal${w.latencyMs == null ? '' : ' · ${w.latencyMs!.round()} ms'}'];
-}
-
-TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showReadout}) {
+/// Link details (SNR per antenna, latency, analog standard) are in Diagnostics, not on the video.
+TileView sdrTile(SdrView v, {required bool keepLastFrame}) {
   final s = v.status;
   keepLastFrame = s.keepLastFrame ?? keepLastFrame;
   final badge = _sdrBadge(s, picked: v.picked);
@@ -306,7 +270,6 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
     );
   }
   final fresh = s.frames > 0 && (s.msSinceFrame ?? 1 << 30) <= 500;
-  final readout = showReadout ? sdrReadout(s) : const <String>[];
   if (fresh && w.locked) {
     // The USB link, as Kepyur's app shows it: "unstable" (faults, reopens) is a warning, "fallback" (40 MS/s kept
     // faulting, so it watches at 20) a note.
@@ -324,7 +287,6 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
           : w.usb == 'fallback'
           ? '$fps · USB fallback'
           : fps,
-      readout: readout,
       aspect: s.aspectRatio,
       showVideo: true,
     );
@@ -339,7 +301,6 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       badge: badge,
       title: 'Tuning',
       message: 'Locking on to the signal…',
-      readout: readout,
     );
   }
   if (s.frames > 0 && v.lockedSinceTune) {
@@ -351,7 +312,6 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       message: keepLastFrame
           ? 'Showing last frame from ${_ago(s.msSinceFrame)} ago · resumes automatically'
           : 'No video for ${_ago(s.msSinceFrame)} · resumes automatically',
-      readout: readout,
       aspect: s.aspectRatio,
       showVideo: keepLastFrame,
       dimVideo: keepLastFrame,
@@ -364,7 +324,6 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
     badge: badge,
     title: 'Waiting for video',
     message: 'No ${w.system == VideoSystem.hdzero ? 'HDZero' : 'analog'} signal on this channel yet',
-    readout: readout,
   );
 }
 

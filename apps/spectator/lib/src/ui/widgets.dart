@@ -337,7 +337,7 @@ class StatusPill extends StatelessWidget {
         Text(state.pill, key: ValueKey('pill-${state.name}'), style: T.label),
         if (detail != null && detail!.isNotEmpty) ...[
           const SizedBox(width: 6),
-          Text(detail!, style: T.mono.copyWith(color: C.text2)),
+          Text(detail!, style: T.label.copyWith(color: C.text2)),
         ],
       ],
     ),

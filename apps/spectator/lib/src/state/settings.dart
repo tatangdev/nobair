@@ -30,7 +30,6 @@ class AppSettings {
     this.mainSource = Source.dji,
     this.keepLastFrame = true,
     this.diagnostics = const {},
-    this.showReadout = true,
     this.recent = const [],
   });
   final ReceiverSettings receiver;
@@ -42,7 +41,6 @@ class AppSettings {
   /// Sources whose diagnostics panel is open (each tile has its own).
   final Set<Source> diagnostics;
   bool get showDiagnostics => diagnostics.isNotEmpty;
-  final bool showReadout;
 
   /// Most recent first; the first one is "last used".
   final List<ChannelRef> recent;
@@ -55,7 +53,6 @@ class AppSettings {
     Source? mainSource,
     bool? keepLastFrame,
     Set<Source>? diagnostics,
-    bool? showReadout,
     List<ChannelRef>? recent,
   }) => AppSettings(
     receiver: receiver ?? this.receiver,
@@ -64,7 +61,6 @@ class AppSettings {
     mainSource: mainSource ?? this.mainSource,
     keepLastFrame: keepLastFrame ?? this.keepLastFrame,
     diagnostics: diagnostics ?? this.diagnostics,
-    showReadout: showReadout ?? this.showReadout,
     recent: recent ?? this.recent,
   );
 }
@@ -93,7 +89,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   static const _kLayout = 'ui.layout';
   static const _kMain = 'ui.mainSource';
   static const _kKeep = 'video.keepLastFrame';
-  static const _kReadout = 'ui.showReadout';
   static const _kDiv = 'sdr.diversity';
   static const _kComb = 'sdr.colourFilter';
   static const _kHdz = 'sdr.hdzFormat';
@@ -142,7 +137,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
       diagnostics: {
         for (final n in p.getStringList(_kDiag) ?? const <String>[]) ...Source.values.where((s) => s.name == n),
       },
-      showReadout: p.getBool(_kReadout) ?? true,
       recent: recent,
     );
   }
@@ -177,11 +171,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setKeepLastFrame(bool v) async {
     state = state.copyWith(keepLastFrame: v);
     await _p.setBool(_kKeep, v);
-  }
-
-  Future<void> setShowReadout(bool v) async {
-    state = state.copyWith(showReadout: v);
-    await _p.setBool(_kReadout, v);
   }
 
   /// Toolbar / D key: all panels on, or all off if any is open.

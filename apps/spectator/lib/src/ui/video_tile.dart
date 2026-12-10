@@ -11,8 +11,8 @@ import 'widgets.dart';
 
 /// One source's video tile: the live texture at the stream's aspect ratio
 /// on black, the source badge and status pill, hover controls, a centre
-/// message whenever the picture is not live, and the stream info / link
-/// readout. A kept last frame is dimmed and labelled, never shown as live.
+/// message whenever the picture is not live, and the DJI stream info (link details are in Diagnostics). A kept
+/// last frame is dimmed and labelled, never shown as live.
 class VideoTile extends ConsumerStatefulWidget {
   const VideoTile({
     super.key,
@@ -31,7 +31,7 @@ class VideoTile extends ConsumerStatefulWidget {
   });
   final TileView view;
 
-  /// PiP inset / small preview: no controls, info or readout.
+  /// PiP inset / small preview: no controls or info.
   final bool compact;
   final VoidCallback? onStart;
   final VoidCallback? onSwap;
@@ -86,7 +86,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
   }
 
   Widget _tile(BuildContext context, TileView v, int? textureId, Border border, double aspect, bool weak, bool small) {
-    // The bottom-left readout sits above the feed controls while they show (a narrow tile would overlap them).
+    // The bottom-left info chip sits above the feed controls while they show (a narrow tile would overlap them).
     final controlsShown = !widget.compact && widget.controls != null && _hover && widget.chromeVisible;
     final lift = controlsShown ? 70.0 : 14.0;
     final showsMessage = v.title != null && !(v.state == TileState.live || weak);
@@ -243,20 +243,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 bottom: lift,
                 child: OverlayChip(child: Text(v.info!, style: T.monoValue)),
               ),
-            if (!widget.compact && v.readout.isNotEmpty)
-              AnimatedPositioned(
-                duration: md(context, Dur.colour),
-                curve: Ease.colour,
-                left: 14,
-                bottom: lift,
-                child: OverlayChip(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [for (final l in v.readout) Text(l, style: T.mono)],
-                  ),
-                ),
-              ),
-            // Last, so nothing covers it (the readout above moves up out of its way while it shows).
+            // Last, so nothing covers it (the info chip above moves up out of its way while it shows).
             if (!widget.compact && widget.controls != null)
               Positioned(
                 left: 14,

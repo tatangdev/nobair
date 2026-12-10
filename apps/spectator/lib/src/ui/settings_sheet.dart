@@ -129,11 +129,6 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
               ),
             ),
             _Row(
-              title: 'Show link readout on video',
-              desc: 'Channel · frequency, signal on antennas A and B, fps and latency (analog / HDZero).',
-              control: AppToggle(value: s.showReadout, onChanged: n.setShowReadout),
-            ),
-            _Row(
               title: 'Default layout with two sources',
               desc: 'Side by side shows both equally. PiP puts the main feed large with the other inset. ⇄ swaps them.',
               control: Segmented<LayoutMode>(
@@ -203,7 +198,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
                 onSelect: (f) => set(sdr.copyWith(hdzFormat: f)),
               ),
             ),
-            _Note('If the readout shows dropped frames, turn the More CPU options off first.'),
+            _Note('If Diagnostics shows dropped frames, turn the More CPU options off first.'),
           ],
         );
       case _Page.about:
