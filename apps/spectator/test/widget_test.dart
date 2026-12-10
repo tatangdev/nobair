@@ -346,6 +346,25 @@ void main() {
     await t.pump(const Duration(seconds: 4));
   });
 
+  testWidgets('holding Tab cycles the layout once and never focuses a control', (t) async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    await openPanel(t, c, Panel.tune);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.tab);
+    for (var i = 0; i < 6; i++) {
+      await t.sendKeyRepeatEvent(LogicalKeyboardKey.tab);
+    }
+    await t.sendKeyUpEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(c.read(settingsProvider).layout, LayoutMode.pip, reason: 'side by side -> PiP, once');
+    final focused = FocusManager.instance.primaryFocus?.context?.widget;
+    expect(focused, isNot(isA<InkWell>()), reason: 'focused: $focused');
+    c.read(sdrProvider.notifier).stop();
+    await t.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('Tab in a text field moves between fields, not the layout', (t) async {
     final c = await pump(t, FakeBackend());
     await openPanel(t, c, Panel.settings);

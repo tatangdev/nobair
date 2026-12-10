@@ -181,7 +181,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                             opacity: on ? 1 : 0,
                             duration: md(context, on ? Dur.colour : Dur.exit),
                             curve: Ease.colour,
-                            child: widget.headerAction,
+                            child: TileControls(child: widget.headerAction!),
                           ),
                         );
                       },
@@ -193,39 +193,45 @@ class _VideoTileState extends ConsumerState<VideoTile> {
               Positioned(
                 right: 14,
                 top: 14,
-                child: AnimatedOpacity(
-                  opacity: _hover && widget.chromeVisible ? 1 : 0,
-                  duration: md(context, _hover ? Dur.colour : Dur.exit),
-                  curve: Ease.colour,
-                  child: Row(
-                    children: [
-                      if (widget.onDiagnostics != null)
-                        AppIconButton(
-                          icon: Icons.monitor_heart_outlined,
-                          tooltip: 'Diagnostics for this feed',
-                          style: IconButtonStyle.overlay,
-                          onPressed: widget.onDiagnostics,
-                        ),
-                      if (widget.onSwap != null) ...[
-                        const SizedBox(width: 6),
-                        AppIconButton(
-                          icon: Icons.swap_horiz,
-                          tooltip: widget.swapTooltip,
-                          style: IconButtonStyle.overlay,
-                          onPressed: widget.onSwap,
-                        ),
-                      ],
-                      if (widget.onFullScreen != null) ...[
-                        const SizedBox(width: 6),
-                        AppIconButton(
-                          key: ValueKey('fullscreen-${v.source.name}'),
-                          icon: widget.bare ? Icons.fullscreen_exit : Icons.fullscreen,
-                          tooltip: widget.bare ? 'Exit fullscreen (Esc)' : 'Fullscreen',
-                          style: IconButtonStyle.overlay,
-                          onPressed: widget.onFullScreen,
-                        ),
-                      ],
-                    ],
+                // hidden buttons must not take clicks either
+                child: IgnorePointer(
+                  ignoring: !(_hover && widget.chromeVisible),
+                  child: AnimatedOpacity(
+                    opacity: _hover && widget.chromeVisible ? 1 : 0,
+                    duration: md(context, _hover ? Dur.colour : Dur.exit),
+                    curve: Ease.colour,
+                    child: TileControls(
+                      child: Row(
+                        children: [
+                          if (widget.onDiagnostics != null)
+                            AppIconButton(
+                              icon: Icons.monitor_heart_outlined,
+                              tooltip: 'Diagnostics for this feed',
+                              style: IconButtonStyle.overlay,
+                              onPressed: widget.onDiagnostics,
+                            ),
+                          if (widget.onSwap != null) ...[
+                            const SizedBox(width: 6),
+                            AppIconButton(
+                              icon: Icons.swap_horiz,
+                              tooltip: widget.swapTooltip,
+                              style: IconButtonStyle.overlay,
+                              onPressed: widget.onSwap,
+                            ),
+                          ],
+                          if (widget.onFullScreen != null) ...[
+                            const SizedBox(width: 6),
+                            AppIconButton(
+                              key: ValueKey('fullscreen-${v.source.name}'),
+                              icon: widget.bare ? Icons.fullscreen_exit : Icons.fullscreen,
+                              tooltip: widget.bare ? 'Exit fullscreen (Esc)' : 'Fullscreen',
+                              style: IconButtonStyle.overlay,
+                              onPressed: widget.onFullScreen,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -238,7 +244,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 bottom: widget.controls != null ? 76 : 14,
                 child: Align(
                   alignment: Alignment.topRight,
-                  child: SingleChildScrollView(child: widget.diagnostics!),
+                  child: TileControls(child: SingleChildScrollView(child: widget.diagnostics!)),
                 ),
               ),
             if (!widget.compact && v.info != null && v.state == TileState.live)
@@ -262,7 +268,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                       opacity: _hover && widget.chromeVisible ? 1 : 0,
                       duration: md(context, _hover ? Dur.colour : Dur.exit),
                       curve: Ease.colour,
-                      child: widget.controls,
+                      child: TileControls(child: widget.controls!),
                     ),
                   ),
                 ),
@@ -272,6 +278,23 @@ class _VideoTileState extends ConsumerState<VideoTile> {
       ),
     );
   }
+}
+
+/// Marks a tile's own controls: a pointer that goes down on one is a click on that control, not on the video,
+/// so two quick clicks on › (or the switch) never count as a double-click that opens fullscreen. The tile's
+/// double-click listener sits above these and sees the same pointer after them.
+class TileControls extends StatelessWidget {
+  const TileControls({super.key, required this.child});
+  final Widget child;
+
+  static int? _pointer;
+
+  /// [e] went down on a tile control.
+  static bool claimed(PointerDownEvent e) => e.pointer == _pointer;
+
+  @override
+  Widget build(BuildContext context) =>
+      Listener(behavior: HitTestBehavior.translucent, onPointerDown: (e) => _pointer = e.pointer, child: child);
 }
 
 class _Message extends StatelessWidget {
@@ -324,7 +347,14 @@ class _Message extends StatelessWidget {
           // Only to try again after an error: an off card starts from its own control in the header.
           if (!compact && v.startable && v.state == TileState.error && onStart != null) ...[
             const SizedBox(height: 14),
-            AppButton(label: 'Start', icon: Icons.play_arrow_rounded, kind: ButtonKind.primary, onPressed: onStart),
+            TileControls(
+              child: AppButton(
+                label: 'Start',
+                icon: Icons.play_arrow_rounded,
+                kind: ButtonKind.primary,
+                onPressed: onStart,
+              ),
+            ),
           ],
         ],
       ),

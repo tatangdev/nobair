@@ -51,11 +51,19 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// Focus mode put the window into fullscreen (it was windowed), so leaving focus takes it out again.
   bool _focusMadeFullScreen = false;
 
+  /// Focus ended while the window was still animating into fullscreen (fullScreenProvider turns true only once
+  /// it is there): take it out as soon as it arrives, or it would stay fullscreen with the layout showing.
+  bool _leaveWhenFull = false;
+
   void _enterFocus(Source? x) {
     if (x == null || !_running(x)) return;
     ref.read(panelProvider.notifier).close();
     ref.read(focusProvider.notifier).focus(x);
-    if (!ref.read(fullScreenProvider)) {
+    if (_leaveWhenFull) {
+      // still on its way into fullscreen from the last time: let it arrive
+      _leaveWhenFull = false;
+      _focusMadeFullScreen = true;
+    } else if (!ref.read(fullScreenProvider)) {
       _focusMadeFullScreen = true;
       ref.read(videoChannelProvider).toggleFullScreen();
     }
@@ -65,7 +73,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     ref.read(focusProvider.notifier).clear();
     if (_focusMadeFullScreen) {
       _focusMadeFullScreen = false;
-      if (ref.read(fullScreenProvider)) ref.read(videoChannelProvider).toggleFullScreen();
+      if (ref.read(fullScreenProvider)) {
+        ref.read(videoChannelProvider).toggleFullScreen();
+      } else {
+        _leaveWhenFull = true;
+      }
     }
   }
 
@@ -111,8 +123,11 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// Global handler: runs before focus traversal, so Space works no matter
   /// which control was clicked last (buttons never take focus either).
   bool _onKey(KeyEvent e) {
-    if (e is! KeyDownEvent) return false;
     final k = e.logicalKey;
+    // A held Tab repeats: take the repeats too (they would move keyboard focus onto a control), but cycle the
+    // layout once per press.
+    if (e is KeyRepeatEvent) return k == LogicalKeyboardKey.tab && !_typing();
+    if (e is! KeyDownEvent) return false;
     final meta = HardwareKeyboard.instance.isMetaPressed;
     // Esc (close panel) and ⌘, (settings) work even while typing; the other
     // single-letter shortcuts must not steal keys from a text field.
@@ -126,7 +141,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     } else if (meta) {
       return false;
     } else if (k == LogicalKeyboardKey.space) {
-      _toggleMain();
+      // the feed on screen: in fullscreen, the one shown
+      _toggle(ref.read(focusProvider) ?? ref.read(settingsProvider).mainSource);
     } else if (k == LogicalKeyboardKey.keyF) {
       if (ref.read(focusProvider) != null) {
         _exitFocus();
@@ -160,7 +176,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     } else if (_layoutKeys.containsKey(k)) {
       final mode = _layoutKeys[k];
       if (mode == null) {
-        settings.swap();
+        // swapping in fullscreen would change feeds that are not on screen
+        if (ref.read(focusProvider) == null) settings.swap();
       } else {
         settings.setLayout(mode);
       }
@@ -179,8 +196,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     LogicalKeyboardKey.digit3: LayoutMode.pip,
   };
 
-  void _toggleMain() {
-    if (ref.read(settingsProvider).mainSource == Source.dji) {
+  void _toggle(Source x) {
+    if (x == Source.dji) {
       ref.read(sessionProvider.notifier).toggle();
     } else {
       ref.read(sdrProvider.notifier).toggle();
@@ -215,8 +232,19 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// weak and live must not keep bringing them back.
   static bool _playing(TileState s) => s == TileState.live || s == TileState.weak;
 
-  bool _anyLive() =>
-      _playing(ref.read(tileProvider(Source.dji)).state) || _playing(ref.read(tileProvider(Source.sdr)).state);
+  /// The feeds on screen: the one in fullscreen, the main one in Single, else both.
+  static List<Source> _onScreen(LayoutMode layout, Source main, Source? focus) =>
+      focus != null ? [focus] : (layout == LayoutMode.single ? [main] : Source.values);
+
+  /// A feed on screen is playing. One that is not shown (Single, fullscreen) does not hide the controls.
+  bool _anyLive() {
+    final s = ref.read(settingsProvider);
+    return _onScreen(
+      s.layout,
+      s.mainSource,
+      ref.read(focusProvider),
+    ).any((x) => _playing(ref.read(tileProvider(x)).state));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -241,6 +269,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final focus = ref.watch(focusProvider);
     // Leaving fullscreen another way (the green button, ⌃⌘F) ends focus too; so does the feed stopping.
     ref.listen(fullScreenProvider, (prev, next) {
+      if (next && _leaveWhenFull) {
+        _leaveWhenFull = false;
+        ref.read(videoChannelProvider).toggleFullScreen();
+      }
       if ((prev ?? false) && !next && ref.read(focusProvider) != null) {
         _focusMadeFullScreen = false;
         ref.read(focusProvider.notifier).clear();
@@ -253,7 +285,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
     final spec = computeLayout(mode: s.layout, main: s.mainSource);
     TileState stateOf(Source x) => x == Source.dji ? djiState : sdrState;
-    final anyLive = _playing(djiState) || _playing(sdrState);
+    bool runningOf(Source x) => x == Source.dji ? djiRunning : sdrRunning;
+    final anyLive = _onScreen(s.layout, s.mainSource, focus).any((x) => _playing(stateOf(x)));
     final visible = _controlsVisible || panel != Panel.none || !anyLive;
 
     Widget tile(Source x, {bool compact = false, bool swappable = false}) => _TileHost(
@@ -271,18 +304,19 @@ class _HomePageState extends ConsumerState<HomePage> {
           c.start();
         }
       },
-      onSwap: swappable ? () => ref.read(settingsProvider.notifier).swap() : null,
+      onSwap: swappable && focus == null ? () => ref.read(settingsProvider.notifier).swap() : null,
       swapTooltip: spec.kind == LayoutKind.single
           ? 'Show ${x.other == Source.dji ? 'DJI' : 'analog'} (X)'
           : 'Swap feeds (X)',
-      // this feed alone, fullscreen (as F or a double-click); nothing to show while it is off
-      onFullScreen: stateOf(x).running ? () => focus == x ? _exitFocus() : _enterFocus(x) : null,
+      // this feed alone, fullscreen (as F or a double-click); nothing to show while it is off (a failed start
+      // shows an error card but is not running)
+      onFullScreen: runningOf(x) ? () => focus == x ? _exitFocus() : _enterFocus(x) : null,
       // nothing to diagnose on a card that is off
-      onDiagnostics: stateOf(x).running ? () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x) : null,
-      diagnostics: s.diagnostics.contains(x) && stateOf(x).running ? DiagnosticsPanel(source: x) : null,
+      onDiagnostics: runningOf(x) ? () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x) : null,
+      diagnostics: s.diagnostics.contains(x) && runningOf(x) ? DiagnosticsPanel(source: x) : null,
       chromeVisible: visible,
       bare: focus == x,
-      controls: x == Source.sdr && stateOf(x).running ? const SdrQuickBar() : null,
+      controls: x == Source.sdr && sdrRunning ? const SdrQuickBar() : null,
       headerAction: x == Source.dji
           ? Tooltip(
               message: djiRunning ? 'Turn the DJI receiver off' : 'Turn the DJI receiver on',
@@ -373,7 +407,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                             )
                           : _DoubleClick(
                               onDoubleClick: () => focus == null ? _enterFocus(x) : _exitFocus(),
-                              child: shown(x) || stateOf(x).running
+                              child: shown(x) || runningOf(x)
                                   ? tile(
                                       x,
                                       // PiP swaps by clicking the inset; Single swaps to the other feed
@@ -503,7 +537,11 @@ class _DoubleClickState extends State<_DoubleClick> {
   Offset? _lastPos;
 
   void _down(PointerDownEvent e) {
-    if (e.buttons != kPrimaryButton) return;
+    // a click on one of the tile's own controls (› twice, the switch) is not a double-click on the video
+    if (e.buttons != kPrimaryButton || TileControls.claimed(e)) {
+      _lastAt = null;
+      return;
+    }
     final last = _lastAt, pos = _lastPos;
     if (last != null &&
         pos != null &&

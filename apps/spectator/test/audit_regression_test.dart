@@ -402,6 +402,98 @@ void main() {
       expect(c.read(focusProvider), Source.sdr);
       await stopAll(t, c);
     });
+
+    testWidgets('F then Esc before the window is fullscreen still returns to a window', (t) async {
+      final c = await bothLive(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape); // macOS is still animating into fullscreen
+      expect(c.read(focusProvider), isNull);
+      expect(videoCalls, ['toggleFullScreen']);
+      await fullScreenChanged(t, true);
+      expect(videoCalls, ['toggleFullScreen', 'toggleFullScreen'], reason: 'out again once it got there');
+      await fullScreenChanged(t, false);
+      await stopAll(t, c);
+    });
+
+    testWidgets('in fullscreen X does not swap hidden feeds and Space toggles the feed shown', (t) async {
+      final c = await bothLive(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await fullScreenChanged(t, true);
+      c.read(focusProvider.notifier).focus(Source.sdr);
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.keyX);
+      expect(c.read(settingsProvider).mainSource, Source.dji, reason: 'X does nothing in fullscreen');
+      await t.sendKeyEvent(LogicalKeyboardKey.space);
+      expect(c.read(sdrProvider).running, isFalse, reason: 'the feed on screen');
+      expect(c.read(sessionProvider).running, isTrue);
+      await stopAll(t, c);
+    });
+
+    testWidgets('two quick clicks on a tile control are not a double-click', (t) async {
+      final c = await bothLive(t);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-sdr'))));
+      await t.pump(const Duration(milliseconds: 500));
+      final next = find.byKey(const ValueKey('quick-next'));
+      await t.tap(next);
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(next);
+      await t.pump(const Duration(milliseconds: 400));
+      expect(c.read(focusProvider), isNull);
+      final sdr = c.read(sdrBackendProvider) as FakeSdr;
+      expect(sdr.calls.where((x) => x.startsWith('watch')), [
+        'watch:5806',
+        'watch:5843',
+      ], reason: 'R4 -> R5 -> R6: the second click steps from the first');
+      await stopAll(t, c);
+    });
+
+    testWidgets('hidden tile buttons take no clicks', (t) async {
+      final c = await bothLive(t);
+      // the mouse is over the tile but the controls have auto-hidden
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-sdr'))));
+      await t.pump(const Duration(seconds: 4));
+      await t.tap(find.byKey(const ValueKey('fullscreen-sdr')), warnIfMissed: false);
+      await t.pump(const Duration(milliseconds: 400));
+      expect(c.read(focusProvider), isNull);
+      expect(videoCalls, isEmpty);
+      await stopAll(t, c);
+    });
+  });
+
+  testWidgets('a failed DJI start offers no fullscreen or diagnostics', (t) async {
+    final c = await pump(t, FakeBackend()..failWith = 'UDP port 3000 is already in use');
+    c.read(sessionProvider.notifier).start();
+    await t.pump();
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-dji'))));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Receiver error'), findsOneWidget);
+    expect(find.byKey(const ValueKey('fullscreen-dji')), findsNothing);
+    expect(find.byTooltip('Diagnostics for this feed'), findsNothing);
+  });
+
+  testWidgets('a feed that is not on screen does not auto-hide the controls', (t) async {
+    // Single, analog shown and off; DJI live but hidden
+    final dji = FakeBackend()..next = const SessionStatus(state: SessionState.playing, width: 1920, height: 1080);
+    final c = await pump(t, dji, prefs: {'ui.layout': 'single', 'ui.mainSource': 'sdr'});
+    expect(c.read(settingsProvider).layout, LayoutMode.single);
+    expect(c.read(settingsProvider).mainSource, Source.sdr);
+    c.read(sessionProvider.notifier).start();
+    await settle(t, c);
+    await t.pump(const Duration(seconds: 4));
+    final op = t.widget<AnimatedOpacity>(
+      find.ancestor(of: find.text('Nobair'), matching: find.byType(AnimatedOpacity)).first,
+    );
+    expect(op.opacity, 1);
+    await stopAll(t, c);
   });
 
   testWidgets('opening diagnostics does not move the quick bar', (t) async {
