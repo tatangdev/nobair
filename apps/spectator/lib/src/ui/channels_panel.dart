@@ -33,7 +33,8 @@ class ChannelsPanel extends ConsumerWidget {
 
     void pick(ChannelRef c) {
       ctl.watch(c);
-      ref.read(panelProvider.notifier).close();
+      // On failure stay open: the panel shows the error.
+      if (ref.read(sdrProvider).error == null) ref.read(panelProvider.notifier).close();
     }
 
     return Container(

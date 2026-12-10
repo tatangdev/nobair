@@ -40,7 +40,9 @@ class _TuneSheetState extends ConsumerState<TuneSheet> {
 
     void tune(ChannelRef c) {
       ref.read(sdrProvider.notifier).watch(c);
-      ref.read(panelProvider.notifier).close();
+      // On failure stay open and go back to Channels, which shows the error.
+      final failed = ref.read(sdrProvider).error != null;
+      ref.read(panelProvider.notifier).open(failed ? Panel.channels : Panel.none);
     }
 
     return Container(

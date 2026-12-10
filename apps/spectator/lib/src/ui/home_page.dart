@@ -106,7 +106,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     } else if (k == LogicalKeyboardKey.keyF) {
       video.toggleFullScreen();
     } else if (k == LogicalKeyboardKey.escape) {
-      if (ref.read(panelProvider) != Panel.none) {
+      final open = ref.read(panelProvider);
+      if (open == Panel.tune) {
+        panel.open(Panel.channels);
+      } else if (open != Panel.none) {
         panel.close();
       } else {
         video.isFullScreen().then((fs) {
@@ -117,14 +120,16 @@ class _HomePageState extends ConsumerState<HomePage> {
       settings.toggleDiagnostics();
     } else if (k == LogicalKeyboardKey.keyC) {
       panel.toggle(Panel.channels);
-    } else if (k == LogicalKeyboardKey.keyX) {
-      settings.swap();
-    } else if (k == LogicalKeyboardKey.digit1) {
-      settings.setLayout(LayoutMode.single);
-    } else if (k == LogicalKeyboardKey.digit2) {
-      settings.setLayout(LayoutMode.sideBySide);
-    } else if (k == LogicalKeyboardKey.digit3) {
-      settings.setLayout(LayoutMode.pip);
+    } else if (_layoutKeys.containsKey(k)) {
+      // Like the toolbar's switcher: only with both sources running, so a key never changes a layout nobody
+      // can see.
+      if (!(ref.read(sessionProvider).running && ref.read(sdrProvider).running)) return false;
+      final mode = _layoutKeys[k];
+      if (mode == null) {
+        settings.swap();
+      } else {
+        settings.setLayout(mode);
+      }
     } else {
       return false;
     }
@@ -132,11 +137,19 @@ class _HomePageState extends ConsumerState<HomePage> {
     return true;
   }
 
+  /// X swaps (null), 1/2/3 pick a layout.
+  static final _layoutKeys = <LogicalKeyboardKey, LayoutMode?>{
+    LogicalKeyboardKey.keyX: null,
+    LogicalKeyboardKey.digit1: LayoutMode.single,
+    LogicalKeyboardKey.digit2: LayoutMode.sideBySide,
+    LogicalKeyboardKey.digit3: LayoutMode.pip,
+  };
+
   void _toggleMain() {
     final dji = ref.read(sessionProvider), sdr = ref.read(sdrProvider);
     final s = ref.read(settingsProvider);
     final spec = computeLayout(djiRunning: dji.running, sdrRunning: sdr.running, mode: s.layout, main: s.mainSource);
-    final target = spec.main ?? Source.dji;
+    final target = spec.main ?? s.mainSource;
     if (target == Source.dji) {
       ref.read(sessionProvider.notifier).toggle();
     } else {
@@ -168,9 +181,12 @@ class _HomePageState extends ConsumerState<HomePage> {
     });
   }
 
+  /// Video is playing (live or weak): the controls may auto-hide. A weak analog signal that flickers between
+  /// weak and live must not keep bringing them back.
+  static bool _playing(TileState s) => s == TileState.live || s == TileState.weak;
+
   bool _anyLive() =>
-      ref.read(tileProvider(Source.dji)).state == TileState.live ||
-      ref.read(tileProvider(Source.sdr)).state == TileState.live;
+      _playing(ref.read(tileProvider(Source.dji)).state) || _playing(ref.read(tileProvider(Source.sdr)).state);
 
   @override
   Widget build(BuildContext context) {
@@ -194,7 +210,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final panel = ref.watch(panelProvider);
     final spec = computeLayout(djiRunning: djiRunning, sdrRunning: sdrRunning, mode: s.layout, main: s.mainSource);
     TileState stateOf(Source x) => x == Source.dji ? djiState : sdrState;
-    final anyLive = djiState == TileState.live || sdrState == TileState.live;
+    final anyLive = _playing(djiState) || _playing(sdrState);
     final visible = _controlsVisible || panel != Panel.none || !(spec.kind != LayoutKind.empty && anyLive);
 
     Widget tile(Source x, {bool compact = false, bool swappable = false, bool makeMain = false}) => _TileHost(
@@ -222,6 +238,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           : null,
       onDiagnostics: () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x),
       diagnostics: s.diagnostics.contains(x) && stateOf(x).running ? DiagnosticsPanel(source: x) : null,
+      chromeVisible: visible,
     );
 
     // Both tiles live in one Stack and move between layouts (620 ms
@@ -441,6 +458,7 @@ class _TileHost extends ConsumerWidget {
     required this.onMakeMain,
     required this.onDiagnostics,
     required this.diagnostics,
+    required this.chromeVisible,
   });
   final Source source;
   final bool compact;
@@ -449,6 +467,7 @@ class _TileHost extends ConsumerWidget {
   final VoidCallback? onMakeMain;
   final VoidCallback onDiagnostics;
   final Widget? diagnostics;
+  final bool chromeVisible;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => VideoTile(
@@ -459,5 +478,6 @@ class _TileHost extends ConsumerWidget {
     onMakeMain: onMakeMain,
     onDiagnostics: onDiagnostics,
     diagnostics: diagnostics,
+    chromeVisible: chromeVisible,
   );
 }

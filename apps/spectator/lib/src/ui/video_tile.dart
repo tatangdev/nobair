@@ -23,6 +23,7 @@ class VideoTile extends ConsumerStatefulWidget {
     this.onMakeMain,
     this.onDiagnostics,
     this.diagnostics,
+    this.chromeVisible = true,
   });
   final TileView view;
 
@@ -33,6 +34,9 @@ class VideoTile extends ConsumerStatefulWidget {
   final VoidCallback? onMakeMain;
   final VoidCallback? onDiagnostics;
   final Widget? diagnostics;
+
+  /// False while the app's controls are auto-hidden: the hover buttons hide too.
+  final bool chromeVisible;
 
   @override
   ConsumerState<VideoTile> createState() => _VideoTileState();
@@ -144,7 +148,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 right: 14,
                 top: 14,
                 child: AnimatedOpacity(
-                  opacity: _hover ? 1 : 0,
+                  opacity: _hover && widget.chromeVisible ? 1 : 0,
                   duration: md(context, _hover ? Dur.colour : Dur.exit),
                   curve: Ease.colour,
                   child: Row(

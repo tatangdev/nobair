@@ -129,6 +129,25 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
     super.dispose();
   }
 
+  /// Save the fields as typed when they are all valid, without showing errors (those appear on Start or
+  /// Enter). So a port typed and left with Esc, or started from the tile or Space, is the one used.
+  void _saveIfValid(String _) {
+    if (validatePort(_port.text) != null ||
+        validateOptionalIp(_bind.text) != null ||
+        validateOptionalIp(_filter.text) != null) {
+      return;
+    }
+    final r = ref.read(settingsProvider).receiver;
+    final next = r.copyWith(
+      port: int.parse(_port.text.trim()),
+      bindAddress: _bind.text.trim(),
+      sourceFilter: _filter.text.trim(),
+    );
+    if (next.port != r.port || next.bindAddress != r.bindAddress || next.sourceFilter != r.sourceFilter) {
+      ref.read(settingsProvider.notifier).setReceiver(next);
+    }
+  }
+
   bool _commit() {
     setState(() {
       _portError = validatePort(_port.text);
@@ -181,6 +200,7 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
               style: T.monoValue.copyWith(fontSize: 14),
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
               decoration: InputDecoration(labelText: 'UDP port', errorText: _portError),
+              onChanged: _saveIfValid,
               onSubmitted: (_) => _commit(),
             ),
           ),
@@ -212,6 +232,7 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
             TextField(
               controller: _bind,
               enabled: !v.running,
+              onChanged: _saveIfValid,
               style: T.monoValue.copyWith(fontSize: 14),
               decoration: InputDecoration(
                 labelText: 'Listen on local address',
@@ -223,6 +244,7 @@ class _DjiCardState extends ConsumerState<_DjiCard> {
             TextField(
               controller: _filter,
               enabled: !v.running,
+              onChanged: _saveIfValid,
               style: T.monoValue.copyWith(fontSize: 14),
               decoration: InputDecoration(
                 labelText: 'Only accept video from',

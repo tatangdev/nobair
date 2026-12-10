@@ -83,6 +83,16 @@ void main() {
       expect(e.message, contains('adapter'));
     });
 
+    test('a DJI error while running offers a restart', () {
+      final t = djiTile(
+        const SessionView(running: true, status: SessionStatus(state: SessionState.error)),
+        keepLastFrame: true,
+        port: 3000,
+      );
+      expect(t.state, TileState.error);
+      expect(t.startable, isTrue);
+    });
+
     test('live with readout lines', () {
       final t = sdrTile(SdrView(running: true, status: sdrLive()), keepLastFrame: true, showReadout: true);
       expect(t.state, TileState.live);

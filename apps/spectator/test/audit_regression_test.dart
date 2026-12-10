@@ -212,4 +212,52 @@ void main() {
     expect(op.opacity, 0, reason: 'toolbar hidden after going live with no input');
     await stopAll(t, c);
   });
+
+  testWidgets('Space on an empty screen starts the saved main source', (t) async {
+    final sdr = FakeSdr();
+    final c = await pump(t, FakeBackend(), sdr: sdr, prefs: {'ui.mainSource': 'sdr'});
+    await t.sendKeyEvent(LogicalKeyboardKey.space);
+    await t.pump();
+    expect(c.read(sdrProvider).running, isTrue);
+    expect(c.read(sessionProvider).running, isFalse);
+    await stopAll(t, c);
+  });
+
+  testWidgets('a failed manual tune keeps Channels open with the error', (t) async {
+    final sdr = FakeSdr()..next = sdrLive();
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    c.read(panelProvider.notifier).open(Panel.tune);
+    await t.pump(const Duration(seconds: 1));
+    sdr.failNext = 'tune failed';
+    await t.tap(find.byKey(const ValueKey('cell-R8')));
+    await t.pump(const Duration(seconds: 1));
+    expect(c.read(panelProvider), Panel.channels);
+    expect(find.byKey(const ValueKey('channels-error')), findsOneWidget);
+    await stopAll(t, c);
+  });
+
+  testWidgets('a typed DJI port is used even if the drawer is closed with Esc', (t) async {
+    final c = await pump(t, FakeBackend());
+    c.read(panelProvider.notifier).open(Panel.sources);
+    await t.pump(const Duration(seconds: 1));
+    await t.enterText(find.byKey(const ValueKey('port-field')), '3001');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump(const Duration(seconds: 1));
+    expect(c.read(settingsProvider).receiver.port, 3001);
+  });
+
+  testWidgets('a weak analog feed still lets the toolbar auto-hide', (t) async {
+    final sdr = FakeSdr()..next = sdrLive(bars: 1);
+    final c = await pump(t, FakeBackend(), sdr: sdr);
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    await t.pump(const Duration(seconds: 4));
+    final op = t.widget<AnimatedOpacity>(
+      find.ancestor(of: find.text('Nobair'), matching: find.byType(AnimatedOpacity)).first,
+    );
+    expect(op.opacity, 0, reason: 'weak is still video playing');
+    await stopAll(t, c);
+  });
 }

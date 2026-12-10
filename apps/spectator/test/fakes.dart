@@ -72,7 +72,15 @@ class FakeSdr implements SdrBackend {
   @override
   void stopScan() => calls.add('stopScan');
   @override
-  void watch(ChannelRef channel) => calls.add('watch:${channel.mhz.round()}:${channel.system.name}');
+  void watch(ChannelRef channel) {
+    final f = failNext;
+    if (f != null) {
+      failNext = null;
+      throw NativeException(f);
+    }
+    calls.add('watch:${channel.mhz.round()}:${channel.system.name}');
+  }
+
   @override
   void configure(SdrSettings settings) => calls.add('configure:${settings.diversity.name}');
   @override

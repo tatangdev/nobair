@@ -155,7 +155,7 @@ class _SettingsSheetState extends ConsumerState<SettingsSheet> {
             _Row(
               title: 'Hardware decoding',
               desc:
-                  'VideoToolbox decodes on the GPU and hands frames to the screen without copies. Turn off only to compare.',
+                  'VideoToolbox decodes on the GPU and hands frames to the screen without copies. Turn off only to compare. Takes effect the next time DJI starts.',
               control: AppToggle(
                 value: s.receiver.preferHardware,
                 onChanged: (v) => n.setReceiver(s.receiver.copyWith(preferHardware: v)),

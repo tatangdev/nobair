@@ -152,7 +152,7 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
         badge: badge,
         title: 'Receiver error',
         message: v.error ?? 'Unknown error.',
-        startable: !v.running,
+        startable: true, // a restart while running (the tile stops, then starts)
       );
     case SessionState.idle:
     case SessionState.waiting:

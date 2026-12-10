@@ -169,7 +169,7 @@ void main() {
   });
 
   testWidgets('keyboard: D diagnostics, C channels, 3 PiP, Esc closes', (t) async {
-    final c = await pump(t, FakeBackend(), sdr: FakeSdr());
+    final c = await pump(t, FakeBackend(), sdr: FakeSdr()..next = sdrLive());
     await t.sendKeyEvent(LogicalKeyboardKey.keyD);
     expect(c.read(settingsProvider).showDiagnostics, isTrue);
     await t.sendKeyEvent(LogicalKeyboardKey.keyC);
@@ -178,9 +178,29 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
     expect(c.read(panelProvider), Panel.none);
+    final before = c.read(settingsProvider).layout;
+    await t.sendKeyEvent(LogicalKeyboardKey.digit3);
+    expect(c.read(settingsProvider).layout, before, reason: 'no layout keys while one source or none runs');
+    c.read(sessionProvider.notifier).start();
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
     await t.sendKeyEvent(LogicalKeyboardKey.digit3);
     expect(c.read(settingsProvider).layout, LayoutMode.pip);
-    await t.pump(const Duration(seconds: 4));
+    await stopAll(t, c);
+  });
+
+  testWidgets('Esc in Tune goes back to Channels', (t) async {
+    final c = await pump(t, FakeBackend(), sdr: FakeSdr()..next = sdrLive());
+    c.read(sdrProvider.notifier).start();
+    await settle(t, c);
+    await openPanel(t, c, Panel.tune);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(c.read(panelProvider), Panel.channels);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(c.read(panelProvider), Panel.none);
+    await stopAll(t, c);
   });
 
   testWidgets('settings: diversity change is saved and applied', (t) async {
