@@ -16,6 +16,7 @@ import 'channels_panel.dart';
 import 'diagnostics_panel.dart';
 import 'first_run.dart';
 import 'motion.dart';
+import 'sdr_quick_bar.dart';
 import 'settings_sheet.dart';
 import 'sources_drawer.dart';
 import 'theme.dart';
@@ -291,6 +292,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       diagnostics: s.diagnostics.contains(x) && stateOf(x).running ? DiagnosticsPanel(source: x) : null,
       chromeVisible: visible,
       bare: focus == x,
+      controls: x == Source.sdr && stateOf(x).running ? const SdrQuickBar() : null,
     );
 
     // Both tiles live in one Stack and move between layouts (620 ms
@@ -522,6 +524,7 @@ class _TileHost extends ConsumerWidget {
     required this.diagnostics,
     required this.chromeVisible,
     required this.bare,
+    required this.controls,
   });
   final Source source;
   final bool compact;
@@ -532,6 +535,7 @@ class _TileHost extends ConsumerWidget {
   final Widget? diagnostics;
   final bool chromeVisible;
   final bool bare;
+  final Widget? controls;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => VideoTile(
@@ -544,6 +548,7 @@ class _TileHost extends ConsumerWidget {
     diagnostics: diagnostics,
     chromeVisible: chromeVisible,
     bare: bare,
+    controls: controls,
   );
 }
 

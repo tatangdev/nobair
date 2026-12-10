@@ -25,6 +25,7 @@ class VideoTile extends ConsumerStatefulWidget {
     this.diagnostics,
     this.chromeVisible = true,
     this.bare = false,
+    this.controls,
   });
   final TileView view;
 
@@ -41,6 +42,9 @@ class VideoTile extends ConsumerStatefulWidget {
 
   /// Fullscreen alone: no rounded corners and no neutral border (a lost or weak signal still shows its colour).
   final bool bare;
+
+  /// Feed controls at the bottom (the analog quick bar); shown with the hover buttons.
+  final Widget? controls;
 
   @override
   ConsumerState<VideoTile> createState() => _VideoTileState();
@@ -189,6 +193,23 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                         ),
                       ],
                     ],
+                  ),
+                ),
+              ),
+            if (!widget.compact && widget.controls != null)
+              Positioned(
+                left: 14,
+                right: widget.diagnostics != null ? 342 : 14,
+                bottom: 14,
+                child: Center(
+                  child: IgnorePointer(
+                    ignoring: !(_hover && widget.chromeVisible),
+                    child: AnimatedOpacity(
+                      opacity: _hover && widget.chromeVisible ? 1 : 0,
+                      duration: md(context, _hover ? Dur.colour : Dur.exit),
+                      curve: Ease.colour,
+                      child: widget.controls,
+                    ),
                   ),
                 ),
               ),

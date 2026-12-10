@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/native.dart';
+import '../sdr/channel_step.dart' show sameChannelMhz;
 import '../sdr/channels.dart' show VideoSystem;
 import '../sdr/sdr_backend.dart';
 import '../sdr/sdr_models.dart';
@@ -115,15 +116,12 @@ class SdrController extends Notifier<SdrView> {
 
   void stopScan() => _run(_b.stopScan);
 
-  /// Within this of the channel already watched (same system) a pick is that channel: no retune. A scan tunes
-  /// to the carrier it measured (5917.69 for R8, say), which the nominal frequency would only make worse.
-  static const _sameChannelMhz = 1.5;
-
   void watch(ChannelRef c) {
-    // Picking the channel already on screen does nothing: a watch always restarts Kepyur's decoder, which
+    // Picking the channel already on screen (within sameChannelMhz: a scan tunes to the carrier it measured,
+    // 5917.69 for R8, say, which the nominal frequency would only make worse) does nothing: a watch always restarts Kepyur's decoder, which
     // would blank the picture while it locks again.
     final w = state.status.radio?.watch;
-    if (w != null && w.system == c.system && (w.mhz - c.mhz).abs() < _sameChannelMhz) {
+    if (w != null && w.system == c.system && (w.mhz - c.mhz).abs() < sameChannelMhz) {
       state = state.copyWith(clearError: true);
       return;
     }
