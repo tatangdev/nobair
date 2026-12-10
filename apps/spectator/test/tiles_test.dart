@@ -51,7 +51,8 @@ void main() {
         port: 3000,
       );
       expect(t.state, TileState.live);
-      expect(t.info, '1920×1080 · H.264 · 60 fps · HW decode');
+      expect(t.info, '1920×1080 · H.264 · HW decode', reason: 'fps is in the pill only');
+      expect(t.pillDetail, '60 fps');
     });
   });
 
@@ -107,8 +108,8 @@ void main() {
     test('live with readout lines', () {
       final t = sdrTile(SdrView(running: true, status: sdrLive()), keepLastFrame: true, showReadout: true);
       expect(t.state, TileState.live);
-      expect(t.badge, 'Analog · R4 5769');
-      expect(t.readout, ['R4 · 5769 MHz · NTSC', 'A 12  B 9 dB', '59.94 fps · 8 ms']);
+      expect(t.badge, 'Analog · R4', reason: 'the channel once: its name in the badge');
+      expect(t.readout, ['NTSC · A 12  B 9 dB · 8 ms'], reason: 'no channel or fps: the badge and pill have them');
     });
 
     test('weak signal at one bar', () {
@@ -148,7 +149,7 @@ void main() {
       );
       expect(t.state, TileState.tuning);
       expect(t.title, 'Tuning');
-      expect(t.message, contains('R4'));
+      expect(t.message, isNot(contains('R4')), reason: 'the badge names the channel');
     });
 
     test('never locked since the tune is waiting, not signal lost', () {

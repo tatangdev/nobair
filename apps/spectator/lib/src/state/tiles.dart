@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../receiver/models.dart';
+import '../sdr/channel_step.dart' show channelOf;
 import '../sdr/channels.dart';
 import '../sdr/sdr_models.dart';
 import 'sdr_session.dart';
@@ -196,7 +197,6 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
         info: [
           if (s.width != null) '${s.width}×${s.height}',
           s.codec?.toUpperCase().replaceAll('H264', 'H.264') ?? 'H.264',
-          if (fps != null) '${fps.round()} fps',
           if (s.hardwareDecoding == true) 'HW decode' else if (s.hardwareDecoding == false) 'SW decode',
         ].join(' · '),
         aspect: aspect,
@@ -207,7 +207,6 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
         source: Source.dji,
         state: TileState.lost,
         badge: badge,
-        pillDetail: _ago(s.msSinceDatagram),
         title: 'Signal lost',
         message: keepLastFrame
             ? 'Showing last frame from ${_ago(s.msSinceDatagram)} ago · resumes automatically'
@@ -219,38 +218,34 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
   }
 }
 
-String _sdrBadge(SdrStatus s) {
+/// System and channel, once: "Analog · R8" (the name says the frequency), or the frequency when it is no named
+/// channel. [picked] tells R7 from F8 (both 5880 MHz).
+String _sdrBadge(SdrStatus s, {FpvChannel? picked}) {
   final w = s.radio?.watch;
   if (w == null) return 'Analog / HDZero';
-  final c = nearestChannel(w.mhz);
-  return '${w.system == VideoSystem.hdzero ? 'HDZero' : 'Analog'} · ${c?.name ?? ''} ${w.mhz.round()}'.replaceAll(
-    '  ',
-    ' ',
-  );
+  final c = channelOf(w, picked: picked);
+  return '${w.system == VideoSystem.hdzero ? 'HDZero' : 'Analog'} · ${c?.name ?? '${w.mhz.round()} MHz'}';
 }
 
+/// What the badge and pill do not say, on one line: the analog standard (or HDZero), signal and latency.
 List<String> sdrReadout(SdrStatus s) {
   final r = s.radio;
   final w = r?.watch;
   if (r == null || w == null) return const [];
   final sys = w.system == VideoSystem.hdzero ? 'HDZero' : (r.std == null || r.std == '?' ? 'Analog' : r.std!);
   final snr = r.antSnrDb;
-  return [
-    '${channelLabel(w.mhz)} · $sys',
-    if (snr.length >= 2)
-      'A ${snr[0].toStringAsFixed(0)}  B ${snr[1].toStringAsFixed(0)} dB'
-    else if (snr.length == 1)
-      'SNR ${snr[0].toStringAsFixed(0)} dB'
-    else
-      'Signal ${'▮' * w.bars.clamp(0, 4)}${'▯' * (4 - w.bars.clamp(0, 4))}',
-    '${w.fps.toStringAsFixed(w.fps % 1 == 0 ? 0 : 2)} fps${w.latencyMs == null ? '' : ' · ${w.latencyMs!.round()} ms'}',
-  ];
+  final signal = snr.length >= 2
+      ? 'A ${snr[0].toStringAsFixed(0)}  B ${snr[1].toStringAsFixed(0)} dB'
+      : snr.length == 1
+      ? 'SNR ${snr[0].toStringAsFixed(0)} dB'
+      : 'Signal ${'▮' * w.bars.clamp(0, 4)}${'▯' * (4 - w.bars.clamp(0, 4))}';
+  return ['$sys · $signal${w.latencyMs == null ? '' : ' · ${w.latencyMs!.round()} ms'}'];
 }
 
 TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showReadout}) {
   final s = v.status;
   keepLastFrame = s.keepLastFrame ?? keepLastFrame;
-  final badge = _sdrBadge(s);
+  final badge = _sdrBadge(s, picked: v.picked);
   if (!v.running) {
     return TileView(
       source: Source.sdr,
@@ -294,8 +289,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       title: 'Scanning',
       message:
           'Looking for analog and HDZero on 5.8 GHz'
-          '${step != null && steps != null ? ' · step ${step + 1} of $steps' : ''}'
-          '${r.freqHz > 0 ? ' · ${channelLabel(r.freqHz / 1e6)}' : ''}',
+          '${step != null && steps != null ? ' · step ${step + 1} of $steps' : ''}',
       showVideo: keepLastFrame && s.frames > 0,
       dimVideo: true,
       aspect: s.aspectRatio,
@@ -343,9 +337,8 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       source: Source.sdr,
       state: TileState.tuning,
       badge: badge,
-      pillDetail: channelLabel(w.mhz),
       title: 'Tuning',
-      message: 'Tuned to ${channelLabel(w.mhz)} · locking on',
+      message: 'Locking on to the signal…',
       readout: readout,
     );
   }
@@ -354,7 +347,6 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       source: Source.sdr,
       state: TileState.lost,
       badge: badge,
-      pillDetail: _ago(s.msSinceFrame),
       title: 'Signal lost',
       message: keepLastFrame
           ? 'Showing last frame from ${_ago(s.msSinceFrame)} ago · resumes automatically'
@@ -371,7 +363,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
     state: TileState.waiting,
     badge: badge,
     title: 'Waiting for video',
-    message: 'Tuned to ${channelLabel(w.mhz)} · no ${w.system == VideoSystem.hdzero ? 'HDZero' : 'analog'} signal yet',
+    message: 'No ${w.system == VideoSystem.hdzero ? 'HDZero' : 'analog'} signal on this channel yet',
     readout: readout,
   );
 }

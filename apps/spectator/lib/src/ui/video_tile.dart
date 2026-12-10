@@ -89,6 +89,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
     // The bottom-left readout sits above the feed controls while they show (a narrow tile would overlap them).
     final controlsShown = !widget.compact && widget.controls != null && _hover && widget.chromeVisible;
     final lift = controlsShown ? 70.0 : 14.0;
+    final showsMessage = v.title != null && !(v.state == TileState.live || weak);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -145,7 +146,7 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                       child: child,
                     ),
                   ),
-                  child: v.title != null && !(v.state == TileState.live || weak)
+                  child: showsMessage
                       ? KeyedSubtree(
                           key: ValueKey('msg-${v.state.name}-${v.title}'),
                           child: _Message(view: v, compact: widget.compact, small: small, onStart: widget.onStart),
@@ -164,8 +165,8 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SourceBadge(source: v.source, label: v.badge),
-                  if (v.state != TileState.off || widget.compact || widget.headerAction == null)
-                    StatusPill(state: v.state, detail: v.pillDetail),
+                  // The state once: the pill where no centre message says it (live, weak), or on a small inset.
+                  if (widget.compact || !showsMessage) StatusPill(state: v.state, detail: v.pillDetail),
                   if (!widget.compact && widget.headerAction != null)
                     Builder(
                       builder: (context) {

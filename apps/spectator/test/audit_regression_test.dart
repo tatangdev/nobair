@@ -358,7 +358,8 @@ void main() {
     await mouse.moveTo(t.getCenter(find.byKey(const ValueKey('tile-sdr'))));
     await t.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('sdr-quick-bar')), findsOneWidget);
-    expect(find.text('R8 · 5917 MHz'), findsWidgets);
+    expect(find.text('5917 MHz'), findsOneWidget, reason: 'the bar shows the frequency');
+    expect(find.text('Analog · R8'), findsOneWidget, reason: 'the badge names the channel');
     await t.tap(find.byKey(const ValueKey('quick-next')));
     expect(sdr.calls.last, 'watch:5658:analog', reason: 'R8 -> R1 in the band');
     await t.pump(const Duration(milliseconds: 300));

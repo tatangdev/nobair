@@ -94,7 +94,8 @@ void main() {
     await t.pump();
     expect(dji.started, isNotNull);
     expect(find.byKey(const ValueKey('tile-dji')), findsOneWidget);
-    expect(find.byKey(const ValueKey('pill-waiting')), findsOneWidget);
+    expect(find.text('Waiting for video'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pill-waiting')), findsNothing, reason: 'the title says it once');
     expect(find.byType(Texture), findsNothing);
     await stopAll(t, c);
   });
@@ -111,7 +112,7 @@ void main() {
     expect(find.byKey(const ValueKey('tile-sdr')), findsOneWidget);
     expect(find.byKey(const ValueKey('texture-dji')), findsOneWidget);
     expect(find.byKey(const ValueKey('texture-sdr')), findsOneWidget);
-    expect(find.text('R4 · 5769 MHz · NTSC'), findsOneWidget, reason: 'link readout');
+    expect(find.text('NTSC · A 12  B 9 dB · 8 ms'), findsOneWidget, reason: 'link readout');
     await stopAll(t, c);
   });
 
@@ -120,7 +121,7 @@ void main() {
     final c = await pump(t, dji);
     c.read(sessionProvider.notifier).start();
     await settle(t, c);
-    expect(find.byKey(const ValueKey('pill-lost')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pill-lost')), findsNothing, reason: 'the title says it once');
     expect(find.byKey(const ValueKey('tile-title-dji')), findsOneWidget);
     final op = t.widget<AnimatedOpacity>(
       find.ancestor(of: find.byKey(const ValueKey('texture-dji')), matching: find.byType(AnimatedOpacity)).first,

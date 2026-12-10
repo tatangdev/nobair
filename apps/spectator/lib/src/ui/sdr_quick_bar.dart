@@ -63,10 +63,8 @@ class SdrQuickBar extends ConsumerWidget {
 
     final w = v.watch;
     final canStep = !v.scanning && stepChannel(current: w, pilots: v.pilots, dir: 1, picked: v.picked) != null;
-    final named = channelOf(w, picked: v.picked);
-    final label = v.scanning
-        ? 'Scanning…'
-        : (w == null ? 'No channel' : (named == null ? channelLabel(w.mhz) : '${named.name} · ${w.mhz.round()} MHz'));
+    // The frequency: the tile's badge already names the channel.
+    final label = v.scanning ? 'Scanning…' : (w == null ? 'No channel' : '${w.mhz.round()} MHz');
     final stepTip = v.pilots.isNotEmpty ? 'found channel' : 'channel in this band';
     return Container(
       key: const ValueKey('sdr-quick-bar'),
