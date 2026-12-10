@@ -26,7 +26,7 @@ UX design: Figma file "FPV Spectator – UX" (https://www.figma.com/design/lWTWp
 - MacBook Air M2 (16 GB), macOS 27.2.1, Xcode 27.2.
 - DJI Goggles 2 (fw 01.13.00.00) paired with a DJI O4 Air Unit Pro (fw 01.00.07.00).
 - Raspberry Pi 4B running Cosmostreamer.
-- TP-Link Archer T4U **v3** (`2357:0115`, RTL8822B), confirmed 2026-12-10. Analog test transmitter: iFlight Force LR FX 1 W (standalone on a LiPo, power level not settable; keep it a few metres away, short runs).
+- TP-Link Archer T4U **v3** (`2357:0115`, RTL8812BU, of Realtek's RTL8822B family), confirmed 2026-12-10. Analog test transmitter: iFlight Force LR FX 1 W (standalone on a LiPo, power level not settable; keep it a few metres away, short runs).
 
 **Validated 2026-12-08:** O4 → Goggles 2 → USB → Pi/Cosmostreamer → direct Ethernet → Mac, as raw UDP H.264.
 

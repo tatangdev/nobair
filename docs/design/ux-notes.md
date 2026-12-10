@@ -8,11 +8,12 @@ Figma: **FPV Spectator – UX**, https://www.figma.com/design/lWTWpPnKKJVVQyHgtK
 - **Side by side is the default** whenever both sources run. Single and picture-in-picture are one click away.
 - **Kepyur feature parity** for the analog receiver (https://github.com/gilankpam/kepyur):
   - one analog scan, with a live found-channel list, "Last used" and Stop;
-  - tune manually with an R/F/E/B/A × 1–8 grid, a video-system switch and recent channels;
-  - an on-video link readout: channel, frequency, signal per antenna, fps and latency;
+  - tune manually with an R/F/E/B/A × 1–8 grid and recent channels (the video-system switch went with HDZero);
+  - quick controls on the analog card: scan, ‹ › channel, band (R → F → E → B → A);
+  - link details (signal per antenna, latency, analog standard) in Diagnostics, not on the video (the on-video readout was removed 2026-12-10);
   - hazard stripes when the signal fades;
   - the last frame kept dimmed after a loss.
-  - Settings: colour filter and diversity (Combine/Best), with costly options marked "More CPU".
+  - Settings: colour filter and diversity (Combine/Best/One), with costly options marked "More CPU".
   - Keys: C, S, F and Esc.
 - **Signal loss:** the default is to keep the last frame dimmed, with the time since the loss. A setting switches to hiding the video. A held frame is never labelled live.
 
@@ -51,7 +52,7 @@ Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is giti
   - Channels slides in from the right (320 ms) and stays mounted until it has left.
   - The backdrop fades 250 / 220 ms.
   - Tune manually and Settings rise 24 px and fade (450 / 220 ms). Settings pages slide 12 px in.
-- **Entrances:** channel rows, source cards, grid rows, settings rows and first-run cards rise 10–14 px and fade, staggered. They replay only when the set changes (stable keys).
+- **Entrances:** channel rows, source cards, grid rows, and settings rows rise 10–14 px and fade, staggered. They replay only when the set changes (stable keys).
 - **Tiles:**
   - state messages rise and fade (500 / 220 ms);
   - dimming, borders and hover controls fade 200 ms;
@@ -68,10 +69,10 @@ Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is giti
 | 02  | Side by side, analog signal lost (last frame dimmed)                                                |
 | 03  | Picture-in-picture                                                                                  |
 | 04  | Single: the main feed only (the corner chip for the other source was removed 2026-12-10)            |
-| 05  | Sources panel: **removed 2026-12-10.** Each card has its own control (DJI Start/Stop, analog On/Off switch); the DJI port, listen address and sender filter are in Settings → DJI. |
+| 05  | Sources panel: **removed 2026-12-10.** Each card has its own control (an On/Off switch on both); the DJI port, listen address and sender filter are in Settings → DJI. |
 | 06  | Diagnostics overlay                                                                                 |
 | 07  | Fullscreen with controls hidden                                                                     |
-| 08  | First run: **removed 2026-12-10.** Both cards are always laid out, each with its start control.        |
+| 08  | First run: **removed 2026-12-10.** Both cards are always laid out, each with its On/Off switch.        |
 | 09  | Channels while scanning                                                                             |
 | 10  | Tune manually                                                                                       |
 | 11  | Analog signal fading                                                                                |
@@ -79,8 +80,7 @@ Implemented in `apps/spectator/lib/src/ui/motion.dart`. The guide folder is giti
 
 ## Open items
 
-- **Licensing:** Kepyur is GPL-2.0 and builds on wifi-sdr (GPL-2.0-only). Reusing its receiver code would make distributions of FPV Spectator GPL-2.0 bound. The user must decide this before integration.
-- **Adapter:** verify the Archer T4U revision (Kepyur tested v3, USB `2357:0115`) and the USB 3 throughput on the Mac.
+- **Licensing:** decided 2026-12-08: Nobair is GPL-2.0-or-later and builds Kepyur unmodified (see CLAUDE.md).
+- **Adapter:** Archer T4U v3 (`2357:0115`) confirmed 2026-12-10; the bridge switches it to USB 3 before opening.
 - **CPU budget:** measure with DJI decode and the SDR DSP running at the same time.
 - **Fonts:** the mockups use Inter, because Figma here cannot edit SF Pro component text. The app uses the system font.
-- **Existing app:** the Space shortcut bug must be fixed during implementation.

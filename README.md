@@ -85,9 +85,9 @@ open build/macos/Build/Products/Release/Nobair.app
 **DJI-only build.** You can skip the Kepyur submodules, libusb and the extra tools. Put `NOBAIR_SDR = 0` in `apps/spectator/macos/Runner/Configs/RustCore.local.xcconfig`, then build as above. The analog source then reports that it isn't included in this build.
 
 **Use:**
-- Both feeds always have a card. Press **Start** on the DJI card (it listens on UDP port 3000 by default; change it in Settings → DJI) or switch the analog card **On**. Single, Side by side and PiP work at any time.
+- Both feeds always have a card. Switch the DJI card **On** (it listens on UDP port 3000 by default; change it in Settings → DJI) or the analog card **On**. Single, Side by side and PiP work at any time.
 - Shortcuts:
-  - **Space**: start/stop
+  - **Space**: turn the main feed (the one in fullscreen, when there is one) on or off
   - **Tab** / **Shift+Tab**: next / previous layout (Single, Side by side, PiP)
   - **1 / 2 / 3**: layout
   - **X**: swap the two feeds
