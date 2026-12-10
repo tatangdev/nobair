@@ -114,10 +114,27 @@ struct Found {
 };
 
 // The first RTL8812BU on the bus (any of wifi-sdr's known vendor ids).
+// One libusb context for the life of the process, never exited.
+//
+// libusb's macOS backend runs one hotplug thread while any context exists, and the libusb_exit of the last
+// context stops it and waits for it (darwin_exit). wifi-sdr's request_usb3 opens and exits its own context
+// right after the switch write, the moment the adapter detaches; when that was the last context, libusb_exit
+// waited for the hotplug thread while the thread, handling the detach (darwin_devices_detached), waited for
+// a lock libusb_exit held: a deadlock, and every libusb call after it (libusb_init here, devourer's open)
+// blocked for good. Seen twice in about six switches on 2026-12-10 (sampled stacks). With this context alive
+// no exit is ever the last, so the hotplug thread is never stopped mid-detach.
+libusb_context *usb_context() {
+  static libusb_context *const ctx = [] {
+    libusb_context *c = nullptr;
+    return libusb_init(&c) == 0 ? c : nullptr;
+  }();
+  return ctx;
+}
+
 Found find_8812bu() {
   Found f;
-  libusb_context *ctx = nullptr;
-  if (libusb_init(&ctx) != 0) return f;
+  libusb_context *ctx = usb_context();
+  if (!ctx) return f;
   libusb_device **list = nullptr;
   const ssize_t n = libusb_get_device_list(ctx, &list);
   for (ssize_t i = 0; i < n; i++) {
@@ -133,7 +150,6 @@ Found find_8812bu() {
     break;
   }
   if (list) libusb_free_device_list(list, 1);
-  libusb_exit(ctx);
   return f;
 }
 
@@ -147,9 +163,8 @@ void switch_to_usb3() {
   const Found f = find_8812bu();
   if (f.bus < 0 || f.speed >= LIBUSB_SPEED_SUPER) return;
   KP_LOGI("radio: adapter at USB 2 (bus %d port %s), requesting the USB 3 switch", f.bus, f.port.c_str());
-  // Bounded: once (in three switches, 2026-12-10) the call never returned after the adapter had already
-  // switched, probably libusb cleaning up a handle whose device had just gone. Run it on its own thread,
-  // give it 5 s, and on timeout leave that thread behind and go on to wait for the device.
+  // Bounded as a safety net: the hang once seen here was the libusb exit deadlock that usb_context() prevents.
+  // Run it on its own thread, give it 5 s, and on timeout leave that thread behind and wait for the device.
   struct Result {
     wsdr::Usb3Switch r = wsdr::Usb3Switch::Failed;
     std::string detail;
@@ -194,6 +209,7 @@ void switch_to_usb3() {
 extern "C" {
 
 FpvSdr *fpv_sdr_new(FpvSdrFrameFn cb, void *user) {
+  usb_context();  // before any other libusb context comes and goes (see usb_context)
   auto *s = new (std::nothrow) FpvSdr();
   if (!s) return nullptr;
   s->cb = cb;
