@@ -17,6 +17,10 @@
 | DJI + analog at the same time | **Not tested** on hardware (each tested alone) | |
 | Two-source UI, layouts, Channels/Tune | Synthetic tests only | `apps/spectator/test` |
 
+**Changed 2026-12-10 after the analog run, not yet checked on hardware** (unit and widget tests only):
+- Analog: unplugging the T4U should end in "The USB adapter was unplugged" with Start (watchdog: sample blocks stopped 1.5 s and the adapter gone from the bus); a USB 2 port or cable should end in the USB 2 error; Stop should never freeze the UI; a manual tune should show Tuning, then Live.
+- DJI: "Playing" now needs a new picture within 250 ms (was 500); a decoder pause shows the last picture dimmed as "Picture frozen". Watch the Repeated/Empty counters and the tile in a 2-minute fullscreen run for false "Picture frozen" flashes. A datagram older than 300 ms in the queue drops the backlog and restarts at the next keyframe ("Dropped late" in diagnostics; expected 0 on the M2).
+
 Builds tested since run 2 (audit fixes, rebuild reduction, frame-notification coalescing) have **not** been run against real video yet. Re-run check 1 and a short fullscreen check on the next bench session.
 
 ---
@@ -345,7 +349,7 @@ Greys are the same either way.
 
 Status: the flashes were gone in run 2 (user observation, about 1 minute). If they return, these are the remaining candidates, from code and engine review:
 
-1. **Brief "Receiving" state.** If datagrams arrive but no picture decodes for more than 500 ms, the DJI tile leaves the playing state and removes the video for at least one 250 ms status poll. The sustained log never showed this, so it's unlikely.
+1. **Brief "Receiving" state.** If datagrams arrive but no picture decodes for more than 250 ms (500 ms before 2026-12-10), the DJI tile leaves the playing state. Since 2026-12-10 it keeps the last picture dimmed ("Picture frozen") instead of removing the video. The sustained log never showed this, so it's unlikely.
 2. **The window's fullscreen animation**, when toggling only.
 3. **The texture cache failing to wrap a buffer.** Rare, never observed.
 
