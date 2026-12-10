@@ -88,6 +88,7 @@ open build/macos/Build/Products/Release/Nobair.app
 - Both feeds always have a card. Press **Start** on the DJI card (it listens on UDP port 3000 by default; change it in Settings → DJI) or switch the analog card **On**. Single, Side by side and PiP work at any time.
 - Shortcuts:
   - **Space**: start/stop
+  - **Tab** / **Shift+Tab**: next / previous layout (Single, Side by side, PiP)
   - **1 / 2 / 3**: layout
   - **X**: swap the two feeds
   - **C**: channels

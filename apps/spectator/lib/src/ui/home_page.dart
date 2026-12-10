@@ -33,7 +33,7 @@ const _statusLog = bool.fromEnvironment('FPV_STATUS_LOG');
 
 /// Video first. Both cards are always laid out in the chosen layout (Single / Side by side / PiP), each with
 /// its own start control. The toolbar fades after 3 s idle while live. Shortcuts:
-/// Space start/stop main source · 1/2/3 layouts · X swap · C channels ·
+/// Space start/stop main source · Tab / Shift+Tab next / previous layout · 1/2/3 layouts · X swap · C channels ·
 /// D or S diagnostics · F main feed fullscreen (alone, edge to edge; F or Esc returns) · double-click a tile:
 /// that feed fullscreen · Esc close panel / leave fullscreen ·
 /// ⌘, settings.
@@ -150,6 +150,13 @@ class _HomePageState extends ConsumerState<HomePage> {
       settings.toggleDiagnostics();
     } else if (k == LogicalKeyboardKey.keyC) {
       panel.toggle(Panel.channels);
+    } else if (k == LogicalKeyboardKey.tab) {
+      // Tab: the next layout (Single → Side by side → PiP → Single), Shift+Tab the previous one. Taken here,
+      // before focus traversal, so Tab never lands on a control (Space must only start / stop the source).
+      const order = [LayoutMode.single, LayoutMode.sideBySide, LayoutMode.pip];
+      final i = order.indexOf(ref.read(settingsProvider).layout);
+      final step = HardwareKeyboard.instance.isShiftPressed ? order.length - 1 : 1;
+      settings.setLayout(order[(i + step) % order.length]);
     } else if (_layoutKeys.containsKey(k)) {
       final mode = _layoutKeys[k];
       if (mode == null) {

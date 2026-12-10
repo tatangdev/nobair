@@ -314,12 +314,23 @@ void main() {
     expect(find.textContaining('Never use it as the pilot'), findsOneWidget);
   });
 
-  testWidgets('Tab never focuses a panel control, so Space only toggles the source', (t) async {
+  testWidgets('Tab cycles the layout and never focuses a control, so Space only toggles the source', (t) async {
     final sdr = FakeSdr()..next = sdrLive();
     final c = await pump(t, FakeBackend(), sdr: sdr);
     c.read(sdrProvider.notifier).start();
     await settle(t, c);
     await c.read(settingsProvider.notifier).setMainSource(Source.sdr);
+    await c.read(settingsProvider.notifier).setLayout(LayoutMode.single);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(c.read(settingsProvider).layout, LayoutMode.sideBySide);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(c.read(settingsProvider).layout, LayoutMode.pip);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(c.read(settingsProvider).layout, LayoutMode.single, reason: 'wraps around');
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(c.read(settingsProvider).layout, LayoutMode.pip, reason: 'Shift+Tab goes back');
     await openPanel(t, c, Panel.tune);
     for (var i = 0; i < 6; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -333,6 +344,24 @@ void main() {
     expect(c.read(sdrProvider).running, isFalse, reason: 'Space stopped the main source');
     expect(sdr.calls.skip(before.length).where((x) => x.startsWith('watch')), isEmpty, reason: 'no tune cell pressed');
     await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Tab in a text field moves between fields, not the layout', (t) async {
+    final c = await pump(t, FakeBackend());
+    await openPanel(t, c, Panel.settings);
+    await t.tap(
+      find
+          .descendant(of: find.byKey(const ValueKey('settings-sheet')), matching: find.text('DJI · Cosmostreamer'))
+          .last,
+    );
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(const ValueKey('port-field')));
+    await t.pump();
+    final before = c.read(settingsProvider).layout;
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(c.read(settingsProvider).layout, before);
+    await t.pump(const Duration(seconds: 1));
   });
 
   testWidgets('fullscreen drops the window title and its window-controls space', (t) async {
