@@ -272,7 +272,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               n.setLayout(LayoutMode.single);
             }
           : null,
-      onDiagnostics: () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x),
+      // nothing to diagnose on a card that is off
+      onDiagnostics: stateOf(x).running ? () => ref.read(settingsProvider.notifier).toggleDiagnosticsFor(x) : null,
       diagnostics: s.diagnostics.contains(x) && stateOf(x).running ? DiagnosticsPanel(source: x) : null,
       chromeVisible: visible,
       bare: focus == x,
@@ -284,18 +285,12 @@ class _HomePageState extends ConsumerState<HomePage> {
               kind: djiRunning ? ButtonKind.danger : ButtonKind.primary,
               onPressed: () => ref.read(sessionProvider.notifier).toggle(),
             )
-          : OverlayChip(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(sdrRunning ? 'On' : 'Off', style: T.label),
-                  const SizedBox(width: 8),
-                  AppToggle(
-                    key: const ValueKey('card-toggle-sdr'),
-                    value: sdrRunning,
-                    onChanged: (_) => ref.read(sdrProvider.notifier).toggle(),
-                  ),
-                ],
+          : Tooltip(
+              message: sdrRunning ? 'Turn the analog receiver off' : 'Turn the analog receiver on',
+              child: AppToggle(
+                key: const ValueKey('card-toggle-sdr'),
+                value: sdrRunning,
+                onChanged: (_) => ref.read(sdrProvider.notifier).toggle(),
               ),
             ),
       headerActionAlways: !(x == Source.dji ? djiRunning : sdrRunning),
@@ -519,7 +514,7 @@ class _TileHost extends ConsumerWidget {
   final VoidCallback onStart;
   final VoidCallback? onSwap;
   final VoidCallback? onMakeMain;
-  final VoidCallback onDiagnostics;
+  final VoidCallback? onDiagnostics;
   final Widget? diagnostics;
   final bool chromeVisible;
   final bool bare;

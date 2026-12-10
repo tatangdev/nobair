@@ -139,7 +139,7 @@ TileView djiTile(SessionView v, {required bool keepLastFrame, required int port}
       state: TileState.off,
       badge: badge,
       title: 'Not started',
-      message: 'Start the DJI source to watch it here',
+      message: 'Press Start above to listen for the DJI feed',
       startable: true,
     );
   }
@@ -257,7 +257,7 @@ TileView sdrTile(SdrView v, {required bool keepLastFrame, required bool showRead
       state: v.error != null ? TileState.error : TileState.off,
       badge: 'Analog / HDZero',
       title: v.error != null ? 'Receiver error' : 'Not started',
-      message: v.error ?? 'Start the analog / HDZero source to watch it here',
+      message: v.error ?? 'Switch it on above to open the USB adapter',
       startable: true,
     );
   }

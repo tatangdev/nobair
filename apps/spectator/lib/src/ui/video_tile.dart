@@ -164,7 +164,8 @@ class _VideoTileState extends ConsumerState<VideoTile> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   SourceBadge(source: v.source, label: v.badge),
-                  StatusPill(state: v.state, detail: v.pillDetail),
+                  if (v.state != TileState.off || widget.compact || widget.headerAction == null)
+                    StatusPill(state: v.state, detail: v.pillDetail),
                   if (!widget.compact && widget.headerAction != null)
                     Builder(
                       builder: (context) {
@@ -324,7 +325,8 @@ class _Message extends StatelessWidget {
               ),
             ),
           ],
-          if (!compact && v.startable && onStart != null) ...[
+          // Only to try again after an error: an off card starts from its own control in the header.
+          if (!compact && v.startable && v.state == TileState.error && onStart != null) ...[
             const SizedBox(height: 14),
             AppButton(label: 'Start', icon: Icons.play_arrow_rounded, kind: ButtonKind.primary, onPressed: onStart),
           ],
