@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Analog / HDZero source: Kepyur's radio (third_party/kepyur, GPL-2.0)
+//! Analog source: Kepyur's radio (third_party/kepyur, GPL-2.0)
 //! behind the C bridge in native/sdr.
 //!
 //! Opening the adapter blocks for about 5 s (chip bring-up), so it runs on a
@@ -512,7 +512,7 @@ fn open_and_run(
         *phase.lock().unwrap() = Phase::Error(friendly_open_error(&msg));
         return;
     }
-    // At USB 2 the adapter streams at most 5 MS/s: analog needs 20, HDZero 40. Watching would only fault and
+    // At USB 2 the adapter streams at most 5 MS/s: analog needs 20. Watching would only fault and
     // reopen in a loop, so close it and say what to do (as Kepyur's own app does).
     // SAFETY: open succeeded; the handle stays valid until shutdown() after this thread ends.
     if unsafe { fpv_sdr_is_usb3(ptr) } == 0 {

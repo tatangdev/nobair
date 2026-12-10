@@ -4,7 +4,7 @@
 //! own presenter and platform texture:
 //!
 //!   DJI (SOURCE_DJI): UDP -> FFmpeg parser/decoder (VideoToolbox) -> Presenter
-//!   SDR (SOURCE_SDR): USB adapter -> Kepyur radio (analog / HDZero) -> Presenter
+//!   SDR (SOURCE_SDR): USB adapter -> Kepyur radio (analog) -> Presenter
 //!
 //! Hot path (no Dart involvement): Presenter -> platform texture.
 //! Control path (Flutter bridge): start/stop, settings, status.

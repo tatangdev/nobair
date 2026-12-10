@@ -33,7 +33,7 @@ const _statusLog = bool.fromEnvironment('FPV_STATUS_LOG');
 
 /// Video first. Both cards are always laid out in the chosen layout (Single / Side by side / PiP), each with
 /// its own start control. The toolbar fades after 3 s idle while live. Shortcuts:
-/// Space start/stop main source · Tab / Shift+Tab next / previous layout · 1/2/3 layouts · X swap · C channels ·
+/// Space on/off for the main feed (the one shown, in fullscreen) · Tab / Shift+Tab next / previous layout · 1/2/3 layouts · X swap · C channels ·
 /// D or S diagnostics · F main feed fullscreen (alone, edge to edge; F or Esc returns) · double-click a tile:
 /// that feed fullscreen · Esc close panel / leave fullscreen ·
 /// ⌘, settings.

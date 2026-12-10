@@ -96,7 +96,7 @@ pub unsafe extern "C" fn fpv_string_free(s: *mut c_char) {
 }
 
 /// Register (or clear, with null) the frame-available callback of one
-/// source's texture (`source`: 0 = DJI, 1 = analog/HDZero). `user` must stay
+/// source's texture (`source`: 0 = DJI, 1 = analog). `user` must stay
 /// valid until the callback is cleared. Called on that source's decode thread.
 #[no_mangle]
 pub extern "C" fn fpv_texture_set_frame_callback(

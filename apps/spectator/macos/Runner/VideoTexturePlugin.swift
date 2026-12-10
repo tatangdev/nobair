@@ -4,7 +4,7 @@ import CoreVideo
 import FlutterMacOS
 
 /// Bridges decoded pictures from the Rust core to Flutter external textures,
-/// one per source (0 = DJI, 1 = analog/HDZero).
+/// one per source (0 = DJI, 1 = analog).
 ///
 /// Hot path, per picture:
 ///   decode thread: Presenter.publish -> frame callback -> (main) textureFrameAvailable

@@ -30,8 +30,8 @@ struct FpvSdr {
   FpvSdrFrameFn cb = nullptr;
   void *user = nullptr;
 #ifdef __APPLE__
-  // Shared by Kepyur's analog and HDZero decode threads (a retune can
-  // overlap a conversion), so the pool is only touched under this lock.
+  // Shared by Kepyur's decode threads (a retune can overlap a
+  // conversion), so the pool is only touched under this lock.
   std::mutex pool_mutex;
   CVPixelBufferPoolRef pool = nullptr;
   int pool_w = 0, pool_h = 0;
@@ -152,9 +152,8 @@ Found find_8812bu() {
   return f;
 }
 
-// The 8812BU enumerates at USB 2 after a plug, which caps it at 5 MS/s: too slow for analog (20 MS/s) or
-// HDZero (40 MS/s). As Kepyur's desktop build does before opening (web/kepyur_web.cpp, usb3()), ask it to
-// switch to USB 3 with wifi-sdr's request_usb3: register writes in RAM only (nothing to efuse or flash),
+// The 8812BU enumerates at USB 2 after a plug, which caps it at 5 MS/s: too slow for analog (20 MS/s). As
+// Kepyur's desktop build does before opening (web/kepyur_web.cpp, usb3()), ask it to switch to USB 3 with wifi-sdr's request_usb3: register writes in RAM only (nothing to efuse or flash),
 // undone when the adapter loses power. It re-enumerates; wait until it is back. On a port or cable without
 // USB 3 lines it returns at USB 2 and the chip will not retry until the next power cycle; open() then runs
 // at USB 2 and the status reports usb3=false.

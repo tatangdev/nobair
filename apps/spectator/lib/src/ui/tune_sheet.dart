@@ -13,9 +13,8 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// Full-window channel grid (the screen the design system is based on):
-/// video system switch, recent channels, R/F/E/B/A × 1–8 with frequencies;
-/// cells the selected system cannot use are dimmed. The other source keeps
-/// playing underneath.
+/// recent channels and R/F/E/B/A × 1–8 with frequencies. The other source
+/// keeps playing underneath.
 class TuneSheet extends ConsumerStatefulWidget {
   const TuneSheet({super.key});
   @override

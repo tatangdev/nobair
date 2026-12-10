@@ -83,7 +83,7 @@ void main() {
     });
   });
 
-  group('analog / HDZero tile', () {
+  group('analog tile', () {
     test('not running is off and startable', () {
       final t = sdrTile(const SdrView(), keepLastFrame: true);
       expect(t.state, TileState.off);

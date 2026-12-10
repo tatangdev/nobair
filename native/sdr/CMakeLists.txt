@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Builds Kepyur's analog/HDZero receiver (third_party/kepyur, GPL-2.0) for macOS
+# Builds the analog part of Kepyur's receiver (third_party/kepyur, GPL-2.0) for macOS
 # plus our C bridge (fpv_sdr). Kepyur's sources are used unmodified; the two
 # Linux-only spots are replaced from compat/ (see the comments there).
 #
